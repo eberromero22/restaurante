@@ -1,0 +1,54 @@
+const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+const $ = s => document.querySelector(s);
+const usd = n => '$' + Number(n).toFixed(2);
+const bs = (n, rate) => 'Bs ' + (n * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+async function run(promise) {
+  const { data, error } = await promise;
+  if (error) { toast(error.message); throw error; }
+  return data;
+}
+
+async function loadSettings() {
+  const rows = await run(sb.from('settings').select('*'));
+  return Object.fromEntries(rows.map(r => [r.key, r.value]));
+}
+
+const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DEFAULT_THEME = { bg: '#017127', accent: '#f0ff24', ink: '#0b570d' };
+
+// Aplica los colores guardados en Ajustes. prefix: 'cat' (catálogo) o 'pan' (panel).
+// El color de las letras se calcula para que siempre se lean bien (contraste mínimo 4.5)
+function applyTheme(cfg, prefix) {
+  const get = k => cfg[prefix + '_' + k] || DEFAULT_THEME[k];
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+  const blend = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v * (1 - t) + rgb(b)[i] * t).toString(16).padStart(2, '0')).join('');
+  const lum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const best = bg => contrast('#ffffff', bg) >= contrast('#111111', bg) ? '#ffffff' : '#111111';
+  const text = best(get('bg'));
+  const s = document.documentElement.style;
+  s.setProperty('--bg', get('bg'));
+  s.setProperty('--text', text);
+  s.setProperty('--muted', blend(text, get('bg'), 0.25));
+  s.setProperty('--accent', get('accent'));
+  s.setProperty('--ink', get('ink'));
+  s.setProperty('--accent-text', contrast(get('ink'), get('accent')) >= 4.5 ? get('ink') : best(get('accent')));
+  s.setProperty('--ink-muted', blend(get('ink'), '#ffffff', 0.35));
+}
+
+// Casillas de días (0=Dom ... 6=Sáb). sel vacío o null = todos los días
+const dayBoxes = (name, sel) => DAYS.map((d, i) =>
+  `<label style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 0 0"><input type="checkbox" name="${name}" value="${i}" style="width:auto" ${!sel || sel.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
+const readDays = name => {
+  const d = [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(i => +i.value);
+  return d.length === 7 ? null : d;
+};
