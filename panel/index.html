@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel</title>
+<link rel="icon" href="../shared/logo.png">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  [hidden] { display: none !important; }
+  #login { max-width: 360px; margin: 14vh auto; padding: 0 16px; }
+  nav { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: center; }
+  nav .tab { padding: 10px 18px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+  nav .tab.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  nav img { width: 40px; height: 40px; }
+  nav .sp { flex: 1; }
+  #login img { display: block; width: 110px; margin: 0 auto 16px; }
+  section { padding: 16px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: start; }
+  .col h3 { margin-bottom: 10px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .ord { margin-bottom: 12px; }
+  .ord .top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+  .ord ul { list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
+  .ord .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .ord .acts .btn.main { flex: 1 1 100%; min-height: 54px; font-size: 18px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+  .theme { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: left; font-weight: 600; font-size: 14px; }
+  .theme.on { outline: 3px solid var(--ink); }
+  .theme .sw { display: flex; flex: none; border-radius: 8px; overflow: hidden; width: 54px; height: 34px; }
+  .theme .sw i { flex: 1; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; }
+  td input { padding: 8px; min-width: 70px; }
+  td input[type="time"] { min-width: 0; padding: 8px 4px; font-size: 13px; }
+  td input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+  .inline { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .inline input, .inline select { flex: 1; min-width: 110px; }
+  details { margin: 6px 0; }
+  #ticket { display: none; }
+  @media print {
+    body > *:not(#ticket) { display: none !important; }
+    #ticket { display: block; width: 58mm; color: #000; background: #fff; font: 12px monospace; }
+    @page { margin: 2mm; }
+  }
+</style>
+</head>
+<body>
+<div id="login">
+  <img src="../shared/logo.png" alt="">
+  <div class="card">
+    <h2>Panel del restaurante</h2>
+    <label>Correo</label><input id="em" type="email" autocomplete="username">
+    <label>Contraseña</label><input id="pw" type="password" autocomplete="current-password">
+    <button class="btn" style="width:100%;margin-top:18px" id="go">Entrar</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <nav>
+    <img src="../shared/logo.png" alt="">
+    <span class="tab on" data-t="orders">Pedidos</span>
+    <span class="tab" data-t="menu">Menú</span>
+    <span class="tab" data-t="promos">Promos</span>
+    <span class="tab" data-t="settings">Ajustes</span>
+    <span class="sp"></span>
+    <button class="btn ghost small" id="out">Salir</button>
+  </nav>
+  <section id="orders"><div class="cols" id="cols"></div></section>
+  <section id="menu" hidden></section>
+  <section id="promos" hidden></section>
+  <section id="settings" hidden></section>
+</div>
+<div id="ticket"></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/common.js"></script>
+<script src="../shared/themes.js"></script>
+<script>
+let cfg = {}, rate = 1, audio, methods = [], channel;
+const COLS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino'], ['entregado', 'Entregados']];
+const nextOf = o => ({
+  nuevo: ['preparando', 'Aceptar'], preparando: ['listo', 'Listo'],
+  listo: o.delivery_type === 'delivery' ? ['en_camino', 'En camino'] : ['entregado', 'Entregado'],
+  en_camino: ['entregado', 'Entregado']
+})[o.status];
+const msgOf = o => ({
+  preparando: `Aceptamos tu pedido #${o.number} y ya lo estamos preparando 👨‍🍳`,
+  listo: o.delivery_type === 'delivery' ? `Tu pedido #${o.number} está listo y sale enseguida 🛵` : `Tu pedido #${o.number} está listo, ya puedes retirarlo 🏪`,
+  en_camino: `Tu pedido #${o.number} va en camino a: ${o.address} 🛵`,
+  entregado: '¡Gracias por tu compra!'
+})[o.status];
+
+// ---------- Sesión ----------
+$('#go').onclick = async () => {
+  audio = new AudioContext();
+  const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+  if (error) return toast('Correo o contraseña incorrectos');
+  start();
+};
+$('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+sb.auth.getSession().then(({ data }) => { if (data.session) start(); });
+
+async function start() {
+  $('#login').hidden = true; $('#app').hidden = false;
+  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan');
+  methods = await run(sb.from('payment_methods').select('*').order('id'));
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.t));
+  await loadOrders();
+  if (!channel) channel = sb.channel('orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, p => {
+    if (p.eventType === 'INSERT') beep();
+    loadOrders();
+  }).subscribe();
+}
+
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === t));
+  ['orders', 'menu', 'promos', 'settings'].forEach(s => $('#' + s).hidden = s !== t);
+  if (t === 'menu') loadMenu();
+  if (t === 'promos') loadPromos();
+  if (t === 'settings') loadSettingsTab();
+}
+
+function beep() {
+  const o = audio.createOscillator(); o.connect(audio.destination);
+  o.frequency.value = 880; o.start(); o.stop(audio.currentTime + 0.4);
+}
+
+// ---------- Pedidos ----------
+let orders = [];
+async function loadOrders() {
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  orders = await run(sb.from('orders').select('*').gte('created_at', since).neq('status', 'cancelado').order('created_at'));
+  $('#cols').innerHTML = COLS.map(([st, label]) => `
+    <div class="col"><h3>${label} (${orders.filter(o => o.status === st).length})</h3>
+    ${orders.filter(o => o.status === st).map(card).join('')}</div>`).join('');
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.st));
+  document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => printOrder(b.dataset.print));
+}
+
+function card(o) {
+  const m = methods.find(x => x.id === o.payment_method_id);
+  const next = nextOf(o), text = msgOf(o);
+  const link = cfg.catalogo_url && o.status !== 'entregado' ? ' Sigue tu pedido: ' + new URL('?pedido=' + o.id, cfg.catalogo_url).href : '';
+  const wa = text ? 'https://wa.me/' + o.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text + link) : '';
+  return `<div class="card ord">
+    <div class="top"><span>#${o.number} · ${esc(o.customer_name)}</span><span>${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</span></div>
+    <div class="muted" style="font-size:13px">${o.delivery_type === 'delivery' ? '🛵 ' + esc(o.address) : '🏪 Retiro'} · ${esc(o.phone)}</div>
+    <ul>${o.items.map(i => `<li><b>${i.qty}×</b> ${esc(i.name)}${i.options.length ? ' <span class="muted">(' + esc(i.options.join(', ')) + ')</span>' : ''}${i.note ? ' <i>— ' + esc(i.note) + '</i>' : ''}</li>`).join('')}</ul>
+    ${o.notes ? `<div class="muted" style="font-size:13px">Nota: ${esc(o.notes)}</div>` : ''}
+    <div style="margin-top:6px"><b>${usd(o.total_usd)}</b> · ${bs(o.total_usd, rate)}<br>
+    <span class="muted" style="font-size:13px">${esc(m?.name)}${o.payment_ref ? ' · Ref: ' + esc(o.payment_ref) : ''}</span></div>
+    <div class="acts">
+      ${next ? `<button class="btn small main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
+      <button class="btn ghost small" data-print="${o.id}">Imprimir</button>
+      ${text ? `<a class="btn ghost small" style="text-decoration:none" target="_blank" href="${wa}">Avisar</a>` : ''}
+      ${o.status !== 'entregado' ? `<button class="btn danger small" data-id="${o.id}" data-st="cancelado">Cancelar</button>` : ''}
+    </div></div>`;
+}
+
+async function setStatus(id, status) {
+  if (status === 'cancelado' && !confirm('¿Cancelar este pedido?')) return;
+  await run(sb.from('orders').update({ status }).eq('id', id));
+}
+
+function printOrder(id) {
+  const o = orders.find(x => x.id === id), m = methods.find(x => x.id === o.payment_method_id);
+  $('#ticket').innerHTML = `
+    <div style="text-align:center"><b>${esc(cfg.negocio)}</b><br>PEDIDO #${o.number}<br>${new Date(o.created_at).toLocaleString('es-VE')}</div><hr>
+    ${esc(o.customer_name)} · ${esc(o.phone)}<br>${o.delivery_type === 'delivery' ? esc(o.address) : 'RETIRO EN LOCAL'}<hr>
+    ${o.items.map(i => `<b>${i.qty}x ${esc(i.name)}</b> ${usd(i.unit_usd * i.qty)}<br>${i.options.length ? '&nbsp;&nbsp;' + esc(i.options.join(', ')) + '<br>' : ''}${i.note ? '&nbsp;&nbsp;*' + esc(i.note) + '<br>' : ''}`).join('')}<hr>
+    ${o.notes ? 'Nota: ' + esc(o.notes) + '<hr>' : ''}
+    <b>TOTAL ${usd(o.total_usd)}</b><br>${bs(o.total_usd, rate)}<br>Pago: ${esc(m?.name)}${o.payment_ref ? ' Ref ' + esc(o.payment_ref) : ''}`;
+  window.print();
+}
+
+// ---------- Menú ----------
+// Reduce la foto a 900 px como máximo antes de subirla (carga rápida y menos espacio)
+async function resizeImage(file) {
+  const img = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+}
+
+// Guarda la foto del producto y borra la anterior del almacenamiento
+async function setImage(id, url) {
+  const [old] = await run(sb.from('products').select('image_url').eq('id', id));
+  await run(sb.from('products').update({ image_url: url }).eq('id', id));
+  if (old?.image_url) await sb.storage.from('menu').remove([old.image_url.split('/menu/').pop()]);
+  toast('Guardado');
+}
+async function loadMenu() {
+  const [cats, prods, opts] = await Promise.all([
+    run(sb.from('categories').select('*').order('position')),
+    run(sb.from('products').select('*').order('name')),
+    run(sb.from('product_options').select('*'))
+  ]);
+  $('#menu').innerHTML = `
+    <div class="card"><b>Nueva categoría</b>
+      <div class="inline"><input id="nc" placeholder="Ej: Hamburguesas"><button class="btn small" id="addCat">Agregar</button></div></div>
+    <div class="card" style="margin-top:14px"><b>Nuevo producto</b>
+      <div class="inline"><input id="np" placeholder="Nombre"><input id="nd" placeholder="Descripción (opcional)">
+      <input id="nprice" type="number" step="0.01" min="0" placeholder="Precio USD">
+      <input id="ns" type="number" min="0" placeholder="Stock (vacío = ilimitado)">
+      <select id="ncat">${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <button class="btn small" id="addProd">Agregar</button></div></div>
+    ${cats.map((c, ci) => `
+      <div class="inline" style="margin-top:22px;align-items:center">
+        <input data-cf="${c.id}" value="${esc(c.name)}" style="font-weight:700;max-width:260px">
+        <button class="btn ghost small" data-mv="${ci}" data-d="-1" ${ci === 0 ? 'disabled' : ''}>▲</button>
+        <button class="btn ghost small" data-mv="${ci}" data-d="1" ${ci === cats.length - 1 ? 'disabled' : ''}>▼</button>
+        <button class="btn danger small" data-delcat="${c.id}">Borrar categoría</button></div>
+      <table>
+      <tr><th>Producto</th><th>Precio USD</th><th>Stock</th><th>Disponible</th><th></th></tr>
+      ${prods.filter(p => p.category_id === c.id).map(p => `<tr><td><input data-f="name" data-id="${p.id}" value="${esc(p.name)}">
+        <details><summary class="muted">Descripción, días y opciones (${opts.filter(o => o.product_id === p.id).length})</summary>
+          <label>Descripción</label><input data-f="description" data-id="${p.id}" value="${esc(p.description)}">
+          <label>Foto del producto</label>
+          <div class="inline" style="align-items:center">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px">` : ''}
+            <input type="file" accept="image/*" data-img="${p.id}">
+            ${p.image_url ? `<button class="btn danger small" data-rmimg="${p.id}">Quitar foto</button>` : ''}</div>
+          <label>Días en que se vende</label><div data-days="${p.id}">${dayBoxes('d' + p.id, p.days)}</div>
+          ${opts.filter(o => o.product_id === p.id).map(o => `<div class="inline" style="align-items:center">${esc(o.kind)}: ${esc(o.name)} +${usd(o.price_usd)}
+            <button class="btn danger small" data-delopt="${o.id}">Quitar</button></div>`).join('')}
+          <div class="inline"><select id="ok${p.id}"><option value="variante">variante</option><option value="extra">extra</option></select>
+          <input id="on${p.id}" placeholder="Nombre"><input id="op${p.id}" type="number" step="0.01" min="0" placeholder="+USD">
+          <button class="btn small" data-addopt="${p.id}">Agregar</button></div></details></td>
+        <td><input data-f="price_usd" data-id="${p.id}" type="number" step="0.01" min="0" value="${p.price_usd}"></td>
+        <td><input data-f="stock" data-id="${p.id}" type="number" min="0" value="${p.stock ?? ''}" placeholder="∞"></td>
+        <td><input data-f="available" data-id="${p.id}" type="checkbox" style="width:22px;height:22px" ${p.available ? 'checked' : ''}></td>
+        <td><button class="btn danger small" data-delprod="${p.id}">Borrar</button></td></tr>`).join('')}</table>`).join('')}`;
+
+  $('#addCat').onclick = async () => {
+    const name = $('#nc').value.trim(); if (!name) return;
+    await run(sb.from('categories').insert({ name, position: cats.reduce((m, c) => Math.max(m, c.position), -1) + 1 })); loadMenu();
+  };
+  document.querySelectorAll('[data-cf]').forEach(i => i.onchange = async () => {
+    if (!i.value.trim()) { toast('El nombre no puede quedar vacío'); return loadMenu(); }
+    await run(sb.from('categories').update({ name: i.value.trim() }).eq('id', i.dataset.cf)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.mv, j = i + +b.dataset.d, order = cats.map(c => c.id);
+    [order[i], order[j]] = [order[j], order[i]];
+    await Promise.all(order.map((id, pos) => run(sb.from('categories').update({ position: pos }).eq('id', id)))); loadMenu();
+  });
+  document.querySelectorAll('[data-delcat]').forEach(b => b.onclick = async () => {
+    if (prods.some(p => p.category_id === +b.dataset.delcat)) return toast('Primero borra o mueve los productos de esta categoría');
+    if (!confirm('¿Borrar esta categoría?')) return;
+    await run(sb.from('categories').delete().eq('id', b.dataset.delcat)); loadMenu();
+  });
+  $('#addProd').onclick = async () => {
+    const name = $('#np').value.trim(), price = $('#nprice').value;
+    if (!name || price === '' || !$('#ncat').value) return toast('Falta nombre, precio o categoría');
+    await run(sb.from('products').insert({
+      name, description: $('#nd').value.trim() || null, price_usd: price,
+      stock: $('#ns').value === '' ? null : +$('#ns').value, category_id: +$('#ncat').value
+    })); loadMenu();
+  };
+  document.querySelectorAll('[data-f]').forEach(i => i.onchange = async () => {
+    const f = i.dataset.f, t = i.value.trim();
+    if (f === 'name' && !t) { toast('El nombre no puede quedar vacío'); return loadMenu(); }
+    const v = f === 'available' ? i.checked : f === 'description' ? (t || null) : f === 'name' ? t : f === 'stock' && t === '' ? null : +t;
+    await run(sb.from('products').update({ [f]: v }).eq('id', i.dataset.id)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-days]').forEach(el => el.onchange = async () => {
+    const d = readDays('d' + el.dataset.days);
+    if (d && !d.length) { toast('Elige al menos un día'); return loadMenu(); }
+    await run(sb.from('products').update({ days: d }).eq('id', el.dataset.days)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-img]').forEach(i => i.onchange = async () => {
+    if (!i.files[0]) return;
+    toast('Subiendo foto…');
+    const path = `${i.dataset.img}-${Date.now()}.jpg`;
+    await run(sb.storage.from('menu').upload(path, await resizeImage(i.files[0]), { contentType: 'image/jpeg' }));
+    await setImage(+i.dataset.img, sb.storage.from('menu').getPublicUrl(path).data.publicUrl);
+    loadMenu();
+  });
+  document.querySelectorAll('[data-rmimg]').forEach(b => b.onclick = async () => { await setImage(+b.dataset.rmimg, null); loadMenu(); });
+  document.querySelectorAll('[data-delprod]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Borrar este producto?')) return;
+    await run(sb.from('products').delete().eq('id', b.dataset.delprod)); loadMenu();
+  });
+  document.querySelectorAll('[data-addopt]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.addopt, name = $('#on' + id).value.trim(); if (!name) return;
+    await run(sb.from('product_options').insert({ product_id: +id, kind: $('#ok' + id).value, name, price_usd: $('#op' + id).value || 0 })); loadMenu();
+  });
+  document.querySelectorAll('[data-delopt]').forEach(b => b.onclick = async () => {
+    await run(sb.from('product_options').delete().eq('id', b.dataset.delopt)); loadMenu();
+  });
+}
+
+// ---------- Promociones ----------
+async function loadPromos() {
+  const list = await run(sb.from('promos').select('*').order('id'));
+  $('#promos').innerHTML = `
+    <div class="card"><b>Nueva promoción</b>
+      <div class="inline"><input id="pt" placeholder="Título (Ej: Martes de perros 2x1)"><input id="pd" placeholder="Descripción (opcional)"></div>
+      <label>Días en que se muestra</label><div>${dayBoxes('pnew', null)}</div>
+      <button class="btn small" style="margin-top:12px" id="addPromo">Agregar</button></div>
+    ${list.map(x => `<div class="card" style="margin-top:14px">
+      <div class="inline" style="margin-top:0"><input data-pf="title" data-id="${x.id}" value="${esc(x.title)}">
+      <input data-pf="description" data-id="${x.id}" value="${esc(x.description)}" placeholder="Descripción"></div>
+      <label>Días en que se muestra</label><div data-pdays="${x.id}">${dayBoxes('p' + x.id, x.days)}</div>
+      <div class="inline" style="align-items:center"><label style="display:flex;gap:6px;align-items:center;margin:0">
+        <input type="checkbox" data-pf="active" data-id="${x.id}" style="width:auto;flex:none;min-width:0" ${x.active ? 'checked' : ''}>Activa</label>
+      <button class="btn danger small" data-delpromo="${x.id}">Borrar</button></div></div>`).join('')}`;
+  $('#addPromo').onclick = async () => {
+    const title = $('#pt').value.trim(), d = readDays('pnew');
+    if (!title) return toast('Escribe el título');
+    if (d && !d.length) return toast('Elige al menos un día');
+    await run(sb.from('promos').insert({ title, description: $('#pd').value.trim() || null, days: d })); loadPromos();
+  };
+  document.querySelectorAll('[data-pf]').forEach(i => i.onchange = async () => {
+    const f = i.dataset.pf, t = i.value.trim();
+    if (f === 'title' && !t) { toast('El título no puede quedar vacío'); return loadPromos(); }
+    const v = f === 'active' ? i.checked : f === 'description' ? (t || null) : t;
+    await run(sb.from('promos').update({ [f]: v }).eq('id', i.dataset.id)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-pdays]').forEach(el => el.onchange = async () => {
+    const d = readDays('p' + el.dataset.pdays);
+    if (d && !d.length) { toast('Elige al menos un día'); return loadPromos(); }
+    await run(sb.from('promos').update({ days: d }).eq('id', el.dataset.pdays)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-delpromo]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Borrar esta promoción?')) return;
+    await run(sb.from('promos').delete().eq('id', b.dataset.delpromo)); loadPromos();
+  });
+}
+
+// ---------- Ajustes ----------
+async function loadSettingsTab() {
+  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1;
+  let hours;
+  [methods, hours] = await Promise.all([
+    run(sb.from('payment_methods').select('*').order('id')),
+    run(sb.from('business_hours').select('*'))
+  ]);
+  const colorRow = (p, title) => `<b style="display:block;margin-top:14px">${title}</b><div class="inline">${[['bg', 'Fondo'], ['accent', 'Botones'], ['ink', 'Texto de tarjetas']].map(([k, l]) =>
+    `<div style="flex:1"><label>${l}</label><input id="${p}${k}" type="color" value="${cfg[p + '_' + k] || DEFAULT_THEME[k]}" style="height:44px;padding:4px"></div>`).join('')}</div>`;
+  $('#settings').innerHTML = `<div class="grid2">
+    <div class="card"><b>Negocio</b>
+      <label>Nombre</label><input id="sn" value="${esc(cfg.negocio)}">
+      <label>Eslogan (opcional)</label><input id="ss" value="${esc(cfg.slogan)}">
+      <label>Mensaje de temporada del catálogo (opcional)</label><input id="sd" value="${esc(cfg.cat_deco)}" placeholder="Ej: 🎃 ¡Feliz Halloween! 🎃">
+      <label>Tasa del día (Bs por USD)</label><input id="sr" type="number" step="0.01" min="0" value="${esc(cfg.tasa_bs)}">
+      <label>WhatsApp del negocio (solo números). Colocar +58 o el código del país registrado del WhatsApp</label><input id="sw" value="${esc(cfg.whatsapp)}">
+      <label>Link del catálogo (para enviar el seguimiento por WhatsApp)</label><input id="su" type="url" placeholder="https://..." value="${esc(cfg.catalogo_url)}">
+      <button class="btn" style="margin-top:16px" id="saveS">Guardar</button></div>
+    <div class="card"><b>Horario de atención</b>
+      <p class="muted" style="font-size:13px;margin-top:4px">Si un día no está marcado, el catálogo dice "Hoy no abrimos". Deja las horas vacías si abres todo el día.</p>
+      <table><tr><th>Día</th><th>Abierto</th><th>Desde</th><th>Hasta</th></tr>
+      ${[1, 2, 3, 4, 5, 6, 0].map(d => { const h = hours.find(x => x.day === d); return `<tr><td>${DAYS[d]}</td>
+        <td><input type="checkbox" data-h="${d}" data-k="enabled" style="width:22px;height:22px" ${h.enabled ? 'checked' : ''}></td>
+        <td><input type="time" data-h="${d}" data-k="from_time" value="${(h.from_time || '').slice(0, 5)}"></td>
+        <td><input type="time" data-h="${d}" data-k="to_time" value="${(h.to_time || '').slice(0, 5)}"></td></tr>`; }).join('')}</table>
+      <button class="btn" style="margin-top:16px" id="saveH">Guardar horario</button></div>
+    <div class="card"><b>Colores</b>${colorRow('cat', 'Catálogo (lo que ven los clientes)')}${colorRow('pan', 'Sistema (este panel)')}
+      <div class="inline"><button class="btn" id="saveC">Guardar colores</button><button class="btn ghost" id="resetC">Restablecer</button></div></div>
+    <div class="card" style="grid-column:1/-1"><b>Temas del catálogo</b>
+      <p class="muted" style="font-size:13px;margin-top:4px">Toca un tema para aplicarlo: cambia los colores y el mensaje del catálogo de tus clientes al instante.</p>
+      ${THEME_GROUPS.map(g => `<b style="display:block;margin-top:16px;font-size:14px">${g}</b><div class="themes">${THEMES.filter(t => t.group === g).map(t =>
+        `<button class="theme ${cfg.cat_theme === t.id ? 'on' : ''}" data-theme="${t.id}"><span class="sw"><i style="background:${t.bg}"></i><i style="background:${t.accent}"></i><i style="background:${t.ink}"></i></span><span>${t.emoji} ${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>
+    <div class="card"><b>Métodos de pago</b>
+      <table>${methods.map(m => `<tr><td>${esc(m.name)} <span class="muted">(${esc(m.currency)}${m.requires_reference ? ', pide referencia' : ''})</span></td>
+        <td><input type="checkbox" data-pm="${m.id}" style="width:22px;height:22px" ${m.active ? 'checked' : ''}></td></tr>`).join('')}</table>
+      <div class="inline"><input id="pn" placeholder="Nombre"><input id="pc" placeholder="Moneda (USD, Bs, USDT…)">
+      <label style="display:flex;gap:6px;align-items:center;margin:0"><input id="pr" type="checkbox" style="width:auto;flex:none;min-width:0">Pide referencia</label>
+      <button class="btn small" id="addPm">Agregar</button></div></div></div>`;
+  $('#saveS').onclick = async () => {
+    const url = $('#su').value.trim();
+    if (url) { try { new URL(url); } catch { return toast('El link del catálogo no es válido (debe empezar con https://)'); } }
+    await run(sb.from('settings').upsert([
+      { key: 'negocio', value: $('#sn').value.trim() },
+      { key: 'slogan', value: $('#ss').value.trim() },
+      { key: 'cat_deco', value: $('#sd').value.trim() },
+      { key: 'tasa_bs', value: $('#sr').value },
+      { key: 'whatsapp', value: $('#sw').value.replace(/\D/g, '') },
+      { key: 'catalogo_url', value: url }]));
+    toast('Guardado'); loadSettingsTab();
+  };
+  $('#saveH').onclick = async () => {
+    const q = (d, k) => document.querySelector(`[data-h="${d}"][data-k="${k}"]`);
+    const rows = [0, 1, 2, 3, 4, 5, 6].map(d => ({ day: d, enabled: q(d, 'enabled').checked, from_time: q(d, 'from_time').value || null, to_time: q(d, 'to_time').value || null }));
+    if (rows.some(r => !r.from_time !== !r.to_time)) return toast('Pon la hora de apertura y la de cierre, o deja las dos vacías');
+    await run(sb.from('business_hours').upsert(rows)); toast('Guardado');
+  };
+  const saveColors = async (get, extra) => {
+    await run(sb.from('settings').upsert([...['cat', 'pan'].flatMap(p => ['bg', 'accent', 'ink'].map(k => ({ key: p + '_' + k, value: get(p, k) }))), ...extra]));
+    cfg = await loadSettings(); applyTheme(cfg, 'pan'); toast('Guardado'); loadSettingsTab();
+  };
+  $('#saveC').onclick = () => saveColors((p, k) => $('#' + p + k).value, [{ key: 'cat_theme', value: '' }]);
+  $('#resetC').onclick = () => saveColors((p, k) => DEFAULT_THEME[k], [{ key: 'cat_theme', value: 'altoque' }, { key: 'cat_deco', value: '' }]);
+  document.querySelectorAll('[data-theme]').forEach(b => b.onclick = async () => {
+    const t = THEMES.find(x => x.id === b.dataset.theme);
+    await run(sb.from('settings').upsert([
+      { key: 'cat_bg', value: t.bg }, { key: 'cat_accent', value: t.accent }, { key: 'cat_ink', value: t.ink },
+      { key: 'cat_theme', value: t.id }, { key: 'cat_deco', value: t.msg ? `${t.emoji} ${t.msg} ${t.emoji}` : '' }]));
+    toast('Tema aplicado'); loadSettingsTab();
+  });
+  document.querySelectorAll('[data-pm]').forEach(c => c.onchange = async () => {
+    await run(sb.from('payment_methods').update({ active: c.checked }).eq('id', c.dataset.pm)); toast('Guardado');
+  });
+  $('#addPm').onclick = async () => {
+    const name = $('#pn').value.trim(), currency = $('#pc').value.trim(); if (!name || !currency) return toast('Falta nombre o moneda');
+    await run(sb.from('payment_methods').insert({ name, currency, requires_reference: $('#pr').checked })); loadSettingsTab();
+  };
+}
+</script>
+</body>
+</html>
