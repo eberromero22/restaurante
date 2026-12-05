@@ -1,4 +1,4 @@
 window.CONFIG = {
-  SUPABASE_URL: 'PEGAR_URL_DEL_PROYECTO',
-  SUPABASE_ANON_KEY: 'PEGAR_ANON_PUBLIC_KEY'
+  SUPABASE_URL: 'https://akaicveigthpdjiqbiqb.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_...'
 };
