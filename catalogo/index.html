@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menú</title>
+<link rel="icon" href="../shared/logo.png">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  header { padding: 24px 16px 12px; max-width: 760px; margin: auto; display: flex; gap: 16px; align-items: center; }
+  header img { width: 84px; height: 84px; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .3)); }
+  header h1 { font-size: 28px; font-weight: 800; line-height: 1.1; }
+  header p { margin-top: 3px; }
+  .deco { text-align: center; font-weight: 700; padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .16); margin-bottom: 10px; }
+  #top { max-width: 760px; margin: auto; padding: 0 16px; }
+  .closed { background: var(--danger); color: #fff; border: 2px solid #fff; font-weight: 700; text-align: center; margin-bottom: 10px; }
+  .promo { background: var(--accent); color: var(--accent-text); border: 0; margin-bottom: 10px; }
+  .promo span { display: block; font-size: 14px; margin-top: 2px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; max-width: 760px; margin: auto; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .chip { flex: none; padding: 8px 16px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); cursor: pointer; text-decoration: none; }
+  .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  main { max-width: 760px; margin: auto; padding: 0 16px 120px; }
+  h2 { font-size: 18px; margin: 24px 0 10px; }
+  .item { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: center; margin-bottom: 12px; padding: 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+  .item.has-img { grid-template-columns: 1fr 96px; }
+  .item.off { opacity: .6; cursor: default; }
+  .item.off img { filter: grayscale(1); }
+  .item img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; }
+  .item h3 { font-size: 17px; font-weight: 700; }
+  .item p { font-size: 13px; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .price { margin-top: 8px; font-weight: 800; font-size: 17px; }
+  .price small { font-weight: 500; font-size: 13px; color: var(--muted); margin-left: 6px; }
+  .tag { display: inline-block; text-decoration: none; background: var(--danger); color: #fff; font-weight: 700; font-size: 12px; padding: 3px 10px; border-radius: 99px; }
+  .hero { width: 100%; height: 190px; object-fit: cover; border-radius: 14px; margin-bottom: 14px; }
+  #cartbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--line); }
+  #cartbar .btn { width: 100%; max-width: 760px; display: block; margin: auto; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: flex-end; justify-content: center; z-index: 50; }
+  .sheet.open { display: flex; }
+  .panel { background: var(--surface); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 20px; }
+  .opt { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .opt label { margin: 0; color: var(--ink); font-size: 15px; display: flex; gap: 10px; align-items: center; }
+  .opt input { width: auto; }
+  .qty { display: flex; align-items: center; gap: 14px; }
+  .qty button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-size: 20px; cursor: pointer; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
+  .steps { display: flex; gap: 6px; margin: 18px 0; }
+  .steps div { flex: 1; text-align: center; font-size: 12px; padding: 10px 2px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
+  .steps .done { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="menuView">
+  <header><img src="../shared/logo.png" alt=""><div><h1 id="name">Menú</h1><p id="slogan"></p><p class="muted" id="rate"></p></div></header>
+  <div id="top"></div>
+  <div class="chips" id="chips"></div>
+  <main id="list"></main>
+  <div id="cartbar" hidden><button class="btn" id="openCart"></button></div>
+</div>
+
+<div id="trackView" hidden>
+  <header><h1>Tu pedido</h1></header>
+  <main id="track"></main>
+</div>
+
+<div class="sheet" id="optSheet"><div class="panel" id="optPanel"></div></div>
+<div class="sheet" id="cartSheet"><div class="panel" id="cartPanel"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/common.js"></script>
+<script>
+let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], st = {}, closedMsg = '', cart = [];
+const price = n => usd(n) + '<small>' + bs(n, rate) + '</small>';
+const tagOf = p => !p.available || p.stock === 0 ? 'Agotado'
+  : p.days && !p.days.includes(st.dow) ? 'Solo ' + p.days.map(d => DAYS[d]).join(', ') : '';
+const isOff = p => !!tagOf(p) || !st.is_open;
+
+async function loadMenu() {
+  let hours;
+  [cats, prods, opts, methods, promos, hours, [st]] = await Promise.all([
+    run(sb.from('categories').select('*').order('position')),
+    run(sb.from('products').select('*').order('name')),
+    run(sb.from('product_options').select('*')),
+    run(sb.from('payment_methods').select('*').order('id')),
+    run(sb.from('promos').select('*').order('id')),
+    run(sb.from('business_hours').select('*')),
+    run(sb.rpc('store_state'))
+  ]);
+  const h = hours.find(x => x.day === st.dow);
+  closedMsg = st.is_open ? '' : !h || !h.enabled ? 'Hoy no abrimos'
+    : `Cerrado en este momento. Horario de hoy: ${h.from_time.slice(0, 5)} a ${h.to_time.slice(0, 5)}`;
+  renderMenu();
+}
+
+function renderMenu() {
+  $('#top').innerHTML = (cfg.cat_deco ? `<div class="deco">${esc(cfg.cat_deco)}</div>` : '') + (closedMsg ? `<div class="card closed">${esc(closedMsg)}</div>` : '')
+    + promos.filter(x => !x.days || x.days.includes(st.dow)).map(x =>
+      `<div class="card promo"><b>${esc(x.title)}</b>${x.description ? `<span>${esc(x.description)}</span>` : ''}</div>`).join('');
+  $('#chips').innerHTML = cats.map(c => `<a class="chip" href="#c${c.id}">${esc(c.name)}</a>`).join('');
+  $('#list').innerHTML = cats.map(c => {
+    const items = prods.filter(p => p.category_id === c.id);
+    if (!items.length) return '';
+    return `<h2 id="c${c.id}">${esc(c.name)}</h2>` + items.map(p => `
+      <div class="card item ${isOff(p) ? 'off' : ''} ${p.image_url ? 'has-img' : ''}" ${isOff(p) ? '' : `data-p="${p.id}"`}>
+        <div><h3>${esc(p.name)}</h3>${p.description ? `<p>${esc(p.description)}</p>` : ''}
+          <div class="price">${tagOf(p) ? `<span class="tag">${esc(tagOf(p))}</span>` : price(p.price_usd)}</div></div>
+        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : ''}
+      </div>`).join('');
+  }).join('');
+  document.querySelectorAll('[data-p]').forEach(el => el.onclick = () => openProduct(+el.dataset.p));
+  renderCartBar();
+}
+
+function openProduct(id) {
+  const p = prods.find(x => x.id === id), o = opts.filter(x => x.product_id === id);
+  const vars = o.filter(x => x.kind === 'variante'), extras = o.filter(x => x.kind === 'extra');
+  let qty = 1;
+  $('#optPanel').innerHTML = `
+    ${p.image_url ? `<img class="hero" src="${esc(p.image_url)}" alt="">` : ''}
+    <h2 style="margin-top:0">${esc(p.name)}</h2>${p.description ? `<p class="muted" style="margin-bottom:8px">${esc(p.description)}</p>` : ''}
+    ${vars.length ? '<label>Elige una opción</label>' + vars.map((v, i) => `
+      <div class="opt"><label><input type="radio" name="v" value="${v.id}" ${i === 0 ? 'checked' : ''}>${esc(v.name)}</label>
+      <span>${v.price_usd > 0 ? '+' + usd(v.price_usd) : ''}</span></div>`).join('') : ''}
+    ${extras.length ? '<label>Extras</label>' + extras.map(x => `
+      <div class="opt"><label><input type="checkbox" name="x" value="${x.id}">${esc(x.name)}</label>
+      <span>+${usd(x.price_usd)}</span></div>`).join('') : ''}
+    <label>Nota (opcional)</label><input id="note" placeholder="Ej: sin cebolla">
+    <div class="row"><div class="qty"><button id="m">−</button><b id="q">1</b><button id="pl">+</button></div>
+    <button class="btn" id="add"></button></div>
+    <button class="btn ghost" style="width:100%" id="closeOpt">Cancelar</button>`;
+  const panel = $('#optPanel');
+  const picked = () => [...panel.querySelectorAll('input:checked')].map(i => +i.value);
+  const unit = () => p.price_usd + picked().reduce((s, id) => s + Number(o.find(x => x.id === id).price_usd), 0);
+  const refresh = () => { $('#q').textContent = qty; $('#add').textContent = `Agregar · ${usd(unit() * qty)}`; };
+  panel.onchange = refresh;
+  $('#m').onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
+  $('#pl').onclick = () => { qty = Math.min(50, qty + 1); refresh(); };
+  $('#closeOpt').onclick = () => $('#optSheet').classList.remove('open');
+  $('#add').onclick = () => {
+    cart.push({ p, qty, options: picked(), note: $('#note').value.trim(), unit: unit() });
+    $('#optSheet').classList.remove('open');
+    renderCartBar();
+  };
+  refresh();
+  $('#optSheet').classList.add('open');
+}
+
+const cartTotal = () => cart.reduce((s, l) => s + l.unit * l.qty, 0);
+
+function renderCartBar() {
+  $('#cartbar').hidden = !cart.length;
+  $('#openCart').textContent = `Ver pedido · ${cart.reduce((s, l) => s + l.qty, 0)} · ${usd(cartTotal())}`;
+}
+
+function openCart() {
+  const lines = cart.map((l, i) => {
+    const names = l.options.map(id => opts.find(o => o.id === id).name).join(', ');
+    return `<div class="row"><div><b>${l.qty}× ${esc(l.p.name)}</b>
+      <div class="muted" style="font-size:13px">${esc(names)}${l.note ? ' · ' + esc(l.note) : ''}</div></div>
+      <div style="text-align:right">${usd(l.unit * l.qty)}<br><a href="#" data-del="${i}" class="tag">Quitar</a></div></div>`;
+  }).join('');
+  $('#cartPanel').innerHTML = `
+    <h2 style="margin-top:0">Tu pedido</h2>${lines}
+    <div class="row"><b>Total</b><b>${usd(cartTotal())} · ${bs(cartTotal(), rate)}</b></div>
+    <label>Nombre</label><input id="cn" autocomplete="name">
+    <label>WhatsApp: código de país y número</label>
+    <div style="display:grid;grid-template-columns:104px 1fr;gap:8px">
+      <input id="cc" list="codes" inputmode="tel" placeholder="+58" autocomplete="tel-country-code">
+      <input id="cp" type="tel" inputmode="tel" placeholder="414 1234567" autocomplete="tel-national"></div>
+    <datalist id="codes"><option value="+58">Venezuela</option><option value="+57">Colombia</option><option value="+593">Ecuador</option>
+      <option value="+51">Perú</option><option value="+56">Chile</option><option value="+54">Argentina</option><option value="+52">México</option>
+      <option value="+55">Brasil</option><option value="+507">Panamá</option><option value="+34">España</option><option value="+1">EE. UU. / Canadá</option></datalist>
+    <small class="muted" style="display:block;margin-top:4px">Colocar +58 o el código del país registrado del WhatsApp. Ejemplos: VEN +58 · COL +57 · ECU +593 · PER +51 · CHL +56 · MEX +52 · ESP +34 · USA +1</small>
+    <label>¿Cómo lo recibes?</label>
+    <select id="ct"><option value="delivery">Delivery</option><option value="retiro">Retiro en el local</option></select>
+    <div id="addrBox"><label>Dirección</label><input id="ca"></div>
+    <label>Método de pago</label>
+    <select id="cm">${methods.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+    <div id="refBox"><label>Referencia del pago</label><input id="cr"></div>
+    <label>Notas del pedido (opcional)</label><input id="cx">
+    <div class="row"><button class="btn ghost" id="closeCart">Seguir pidiendo</button><button class="btn" id="send">Confirmar pedido</button></div>`;
+  const sync = () => {
+    $('#addrBox').hidden = $('#ct').value === 'retiro';
+    $('#refBox').hidden = !methods.find(m => m.id === +$('#cm').value).requires_reference;
+  };
+  $('#ct').onchange = $('#cm').onchange = sync; sync();
+  document.querySelectorAll('[data-del]').forEach(a => a.onclick = e => {
+    e.preventDefault(); cart.splice(+a.dataset.del, 1); renderCartBar();
+    cart.length ? openCart() : $('#cartSheet').classList.remove('open');
+  });
+  $('#closeCart').onclick = () => $('#cartSheet').classList.remove('open');
+  $('#send').onclick = submit;
+  $('#cartSheet').classList.add('open');
+}
+
+async function submit() {
+  const name = $('#cn').value.trim(), code = $('#cc').value.replace(/\D/g, ''), num = $('#cp').value.replace(/\D/g, '').replace(/^0+/, ''), type = $('#ct').value;
+  const addr = $('#ca').value.trim(), method = methods.find(m => m.id === +$('#cm').value), ref = $('#cr').value.trim();
+  if (!name || !code || num.length < 6) return toast('Escribe tu nombre, el código de país y tu teléfono');
+  const phone = '+' + code + num;
+  if (type === 'delivery' && !addr) return toast('Escribe tu dirección');
+  if (method.requires_reference && !ref) return toast('Escribe la referencia del pago');
+  $('#send').disabled = true;
+  try {
+    const id = await run(sb.rpc('create_order', {
+      p_name: name, p_phone: phone, p_type: type, p_address: type === 'delivery' ? addr : null,
+      p_notes: $('#cx').value.trim() || null, p_method: method.id, p_ref: ref || null,
+      p_items: cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
+    }));
+    cart = [];
+    location.search = '?pedido=' + id;
+  } catch { $('#send').disabled = false; loadMenu(); }
+}
+
+const STEPS = type => [['nuevo', 'Recibido'], ['preparando', 'Preparando'], ['listo', 'Listo'],
+  ...(type === 'delivery' ? [['en_camino', 'En camino']] : []), ['entregado', 'Entregado']];
+
+async function showTrack(id) {
+  $('#menuView').hidden = true; $('#trackView').hidden = false;
+  const draw = async () => {
+    const [o] = await run(sb.rpc('get_order', { p_id: id }));
+    if (!o) { $('#track').innerHTML = '<p class="muted">Pedido no encontrado.</p>'; return; }
+    const steps = STEPS(o.delivery_type), idx = steps.findIndex(s => s[0] === o.status);
+    const resumen = o.items.map(i => `${i.qty}× ${i.name}${i.options.length ? ' (' + i.options.join(', ') + ')' : ''}`).join('\n');
+    const msg = `Hola, soy ${o.customer_name}. Hice el pedido #${o.number}:\n${resumen}\nTotal: ${usd(o.total_usd)}`;
+    $('#track').innerHTML = `
+      <div class="card"><h2 style="margin-top:0">Pedido #${o.number}</h2>
+      ${o.status === 'cancelado' ? '<p class="tag">Pedido cancelado</p>' :
+        `<div class="steps">${steps.map((s, i) => `<div class="${i <= idx ? 'done' : ''}">${s[1]}</div>`).join('')}</div>`}
+      ${o.delivery_type === 'delivery' ? `<p>🛵 ${o.status === 'en_camino' ? '<b>Va en camino a:</b>' : 'Entrega en:'} ${esc(o.address)}</p>` : ''}
+      ${o.items.map(i => `<div class="row"><span>${i.qty}× ${esc(i.name)}<br><small class="muted">${esc(i.options.join(', '))}</small></span><span>${usd(i.unit_usd * i.qty)}</span></div>`).join('')}
+      <div class="row"><b>Total</b><b>${usd(o.total_usd)} · ${bs(o.total_usd, rate)}</b></div></div>
+      ${cfg.whatsapp ? `<a class="btn ghost" style="display:block;text-align:center;margin-top:14px;text-decoration:none"
+        href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
+      <p class="muted" style="margin-top:14px;font-size:13px">Guarda este enlace para ver el estado de tu pedido.</p>`;
+  };
+  await draw();
+  setInterval(draw, 8000);
+}
+
+async function loadConfig() {
+  cfg = await loadSettings();
+  rate = Number(cfg.tasa_bs) || 1;
+  applyTheme(cfg, 'cat');
+  $('#name').textContent = cfg.negocio; document.title = cfg.negocio; $('#slogan').textContent = cfg.slogan;
+  $('#rate').textContent = `Tasa del día: ${rate} Bs/USD`;
+}
+
+(async () => {
+  await loadConfig();
+  $('#openCart').onclick = openCart;
+  const id = new URLSearchParams(location.search).get('pedido');
+  if (id) return showTrack(id);
+  await loadMenu();
+  let timer;
+  const ch = sb.channel('catalogo');
+  ['products', 'categories', 'product_options', 'promos', 'business_hours', 'settings'].forEach(table =>
+    ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      clearTimeout(timer); timer = setTimeout(async () => { await loadConfig(); await loadMenu(); }, 400);
+    }));
+  ch.subscribe();
+})();
+</script>
+</body>
+</html>
