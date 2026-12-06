@@ -15,7 +15,7 @@
   /* Barra superior e inferior */
   .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg); border-bottom: 1px solid rgba(128, 128, 128, .35); }
   .top img { width: 42px; height: 42px; }
-  .top h1 { flex: 1; font-size: 19px; font-weight: 800; }
+  .top h1 { font-size: 19px; font-weight: 800; }
   .top .btn { min-height: 40px; padding: 0 16px; }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: #fff; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 12px rgba(0, 0, 0, .18); }
   .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 8px; background: none; border: 0; color: var(--ink-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -71,6 +71,7 @@
   .f small { display: block; font-size: 12px; color: var(--ink-muted); margin-bottom: 3px; }
   .tgl { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; min-width: 0; padding: 0; border: 0; border-radius: 99px; background: #cfd6cc; position: relative; cursor: pointer; }
   .tgl::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+  .inline input.tgl { flex: none; width: 50px; min-width: 0; }
   .tgl:checked { background: var(--ink); }
   .tgl:checked::after { left: 23px; }
   .more { grid-column: 1 / -1; }
@@ -79,6 +80,30 @@
   .newbox summary { cursor: pointer; font-weight: 800; padding: 14px 0; }
   .newbox[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 
+  .top .ttl { flex: 1; min-width: 0; }
+  .top .ttl h1 { flex: none; line-height: 1.1; }
+  .rt { margin-top: 4px; font-size: 12px; font-weight: 700; padding: 4px 11px; border-radius: 99px; background: rgba(255, 255, 255, .18); border: 1px solid rgba(128, 128, 128, .45); color: var(--text); cursor: pointer; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 14px 0; }
+  .dh { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font-size: 16px; font-weight: 800; }
+  .dh small { font-weight: 600; opacity: .85; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .kpi { background: #fff; color: var(--ink); border-radius: 18px; padding: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+  .kpi small { display: block; color: var(--ink-muted); font-weight: 600; font-size: 13px; }
+  .kpi b { display: block; font-size: 26px; font-weight: 800; margin-top: 4px; line-height: 1.1; }
+  .kpi.wide { grid-column: 1 / -1; }
+  .kpi.wide b { font-size: 34px; }
+  .dtbl .r { text-align: right; }
+  .rk { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rk .n { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #eef1ec; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+  .rk .n.top3 { background: var(--accent); color: var(--accent-text); }
+  .rk .bd { flex: 1; min-width: 0; }
+  .bar { height: 10px; background: #e8ece6; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: var(--ink); border-radius: 99px; }
+  .rk .vl { text-align: right; font-weight: 800; }
+  .rk .vl small { display: block; color: var(--ink-muted); font-weight: 500; }
+  .mcard { background: #fff; color: var(--ink); border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+  .mcard textarea { width: 100%; }
+  .btn.wa { width: 100%; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
   .theme { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: left; font-weight: 600; font-size: 14px; }
   .theme.on { outline: 3px solid var(--ink); }
@@ -113,13 +138,15 @@
 </div>
 
 <div id="app" hidden>
-  <header class="top"><img src="../shared/logo.png" alt=""><h1 id="tn">Panel</h1><button class="btn ghost" id="out">Salir</button></header>
+  <header class="top"><img src="../shared/logo.png" alt=""><div class="ttl"><h1 id="tn">Panel</h1><button class="rt" id="rt"></button></div><button class="btn ghost" id="out">Salir</button></header>
   <section id="orders"><div id="stchips"></div><div id="olist"></div></section>
+  <section id="sales" hidden></section>
   <section id="menu" hidden></section>
   <section id="promos" hidden></section>
   <section id="settings" hidden></section>
   <nav class="tabs">
     <button class="tab on" data-t="orders"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>Pedidos</button>
+    <button class="tab" data-t="sales"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span>Ventas</button>
     <button class="tab" data-t="menu"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></span>Menú</button>
     <button class="tab" data-t="promos"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg></span>Promos</button>
     <button class="tab" data-t="settings"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>Ajustes</button>
@@ -160,7 +187,8 @@ sb.auth.getSession().then(({ data }) => { if (data.session) start(); });
 
 async function start() {
   $('#login').hidden = true; $('#app').hidden = false;
-  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan'); $('#tn').textContent = cfg.negocio;
+  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan'); updateHeader();
+  $('#rt').onclick = () => { sview = 'pagos'; showTab('settings'); };
   methods = await run(sb.from('payment_methods').select('*').order('id'));
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.t));
   await loadOrders();
@@ -173,7 +201,8 @@ async function start() {
 
 function showTab(t) {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === t));
-  ['orders', 'menu', 'promos', 'settings'].forEach(s => $('#' + s).hidden = s !== t);
+  ['orders', 'sales', 'menu', 'promos', 'settings'].forEach(s => $('#' + s).hidden = s !== t);
+  if (t === 'sales') loadSales();
   if (t === 'menu') loadMenu();
   if (t === 'promos') loadPromos();
   if (t === 'settings') loadSettingsTab();
@@ -188,8 +217,16 @@ function beep() {
 
 // ---------- Pedidos ----------
 let orders = [], view = 'nuevo';
+const dayKey = d => new Date(d).toLocaleDateString('en-CA');
+function dayLabel(key) {
+  if (key === dayKey(Date.now())) return 'Hoy';
+  if (key === dayKey(Date.now() - 864e5)) return 'Ayer';
+  const d = new Date(key + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' });
+  return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
 async function loadOrders() {
-  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   orders = await run(sb.from('orders').select('*').gte('created_at', since).neq('status', 'cancelado').order('created_at'));
   renderOrders();
 }
@@ -198,12 +235,17 @@ function renderOrders() {
   const count = s => orders.filter(o => o.status === s).length;
   $('#stchips').innerHTML = COLS.map(([s, label]) =>
     `<button class="schip ${view === s ? 'on' : ''}" data-v="${s}">${label}<b class="${s === 'nuevo' && count(s) ? 'hot' : ''}">${count(s)}</b></button>`).join('');
-  const list = orders.filter(o => o.status === view);
-  if (view === 'entregado') list.reverse();
-  $('#olist').innerHTML = list.length ? list.map(card).join('') : `<p class="empty">No hay pedidos en "${COLS.find(c => c[0] === view)[1]}"</p>`;
+  const groups = {};
+  orders.filter(o => o.status === view).forEach(o => (groups[dayKey(o.created_at)] ??= []).push(o));
+  const html = Object.keys(groups).sort().reverse().map(k => {
+    const g = view === 'entregado' ? groups[k].reverse() : groups[k];
+    return `<h3 class="dh"><span>${dayLabel(k)}</span><small>${g.length} pedido${g.length > 1 ? 's' : ''}</small></h3>${g.map(card).join('')}`;
+  }).join('');
+  $('#olist').innerHTML = html || `<p class="empty">No hay pedidos en "${COLS.find(c => c[0] === view)[1]}"</p>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; renderOrders(); });
   document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.st));
   document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => printOrder(b.dataset.print));
+  document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => sendInvoice(b.dataset.inv));
 }
 
 function card(o) {
@@ -212,19 +254,21 @@ function card(o) {
   const link = cfg.catalogo_url && o.status !== 'entregado' ? ' Sigue tu pedido: ' + new URL('?pedido=' + o.id, cfg.catalogo_url).href : '';
   const wa = text ? 'https://wa.me/' + o.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text + link) : '';
   const mins = Math.max(0, Math.round((Date.now() - new Date(o.created_at)) / 60000));
+  const cur = o.pay_currency || m?.currency || 'USD';
   return `<article class="ord">
     <div class="oh"><div><span class="num">#${o.number}</span><b>${esc(o.customer_name)}</b></div>
-      <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : `hace ${Math.floor(mins / 60)} h`}</small></div></div>
+      <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : mins < 1440 ? `hace ${Math.floor(mins / 60)} h` : `hace ${Math.floor(mins / 1440)} d`}</small></div></div>
     <div class="tags"><span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span></div>
     ${o.delivery_type === 'delivery' ? `<div class="ln">📍 ${esc(o.address)}</div>` : ''}
     <div class="ln"><a href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a></div>
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
     ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}
-    <div class="tot"><span>Total</span><b>${usd(o.total_usd)}<small>${bs(o.total_usd, rate)}</small></b></div>
-    ${o.payment_ref ? `<div class="ln">Referencia de pago: ${esc(o.payment_ref)}</div>` : ''}
+    <div class="tot"><span>Total</span><b>${usd(o.total_usd)}<small>${bs(o.total_usd, Number(o.rate_bs) || rate)}</small></b></div>
+    <div class="ln">Paga con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
     <div class="acts">
       ${next ? `<button class="btn main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
-      <div class="acts2">${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}<button class="btn ghost" data-print="${o.id}">Imprimir</button></div>
+      ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}
+      <div class="acts2"><button class="btn ghost" data-inv="${o.id}">Enviar factura</button><button class="btn ghost" data-print="${o.id}">Imprimir</button></div>
       ${o.status !== 'entregado' ? `<button class="lnk" data-id="${o.id}" data-st="cancelado">Cancelar pedido</button>` : ''}
     </div></article>`;
 }
@@ -234,6 +278,176 @@ async function setStatus(id, status) {
   await run(sb.from('orders').update({ status }).eq('id', id));
   await loadOrders();
   toast(status === 'cancelado' ? 'Pedido cancelado' : `Movido a "${COLS.find(c => c[0] === status)[1]}"`);
+}
+
+// ---------- Factura en imagen ----------
+const loadImg = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+
+async function invoiceImage(o) {
+  const m = methods.find(x => x.id === o.payment_method_id), logo = await loadImg('../shared/logo.png');
+  const pcur = o.pay_currency || m?.currency || 'USD', bsRate = Number(o.rate_bs) || rate;
+  const pay = o.pay_amount != null ? money(o.pay_amount, pcur) : payAmt(o.total_usd, pcur, cfg);
+  const band = cfg.cat_bg || DEFAULT_THEME.bg, ink = cfg.cat_ink || DEFAULT_THEME.ink, W = 900, P = 48;
+  const F = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const draw = c => {
+    const t = (s, x, y, size, weight, color, align = 'left') => { c.font = `${weight} ${size}px ${F}`; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y); };
+    const wrap = (s, w, size, weight) => {
+      c.font = `${weight} ${size}px ${F}`;
+      const out = []; let line = '';
+      for (const word of String(s).split(' ')) {
+        const test = line ? line + ' ' + word : word;
+        if (c.measureText(test).width > w && line) { out.push(line); line = word; } else line = test;
+      }
+      out.push(line); return out;
+    };
+    const rule = y => { c.fillStyle = '#e3e7e0'; c.fillRect(P, y, W - 2 * P, 2); };
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, 6000);
+    c.fillStyle = band; c.fillRect(0, 0, W, 190);
+    if (logo) c.drawImage(logo, P, 35, 120, 120);
+    t(cfg.negocio || '', P + 150, 98, 44, 800, best(band));
+    if (cfg.slogan) t(cfg.slogan, P + 150, 138, 22, 400, best(band));
+    let y = 255;
+    t('COMPROBANTE DE PEDIDO', P, y, 20, 700, '#7a867a');
+    t(new Date(o.created_at).toLocaleString('es-VE', { dateStyle: 'long', timeStyle: 'short' }), W - P, y, 20, 500, '#7a867a', 'right');
+    y += 62; t('Pedido #' + o.number, P, y, 54, 800, ink);
+    y += 34; rule(y); y += 46;
+    t('Cliente', P, y, 18, 600, '#7a867a'); t('Teléfono', W / 2, y, 18, 600, '#7a867a');
+    y += 34; t(o.customer_name, P, y, 28, 700, '#1c2a1c'); t(o.phone, W / 2, y, 28, 700, '#1c2a1c');
+    y += 46; t('Entrega', P, y, 18, 600, '#7a867a');
+    y += 34;
+    for (const l of wrap(o.delivery_type === 'delivery' ? 'Delivery · ' + o.address : 'Retiro en el local', W - 2 * P, 26, 600)) { t(l, P, y, 26, 600, '#1c2a1c'); y += 34; }
+    y += 6;
+    c.fillStyle = '#eef1ec'; c.beginPath(); c.roundRect(P, y, W - 2 * P, 50, 12); c.fill();
+    t('Cant.', P + 18, y + 33, 18, 700, '#4b5a4b'); t('Producto', P + 100, y + 33, 18, 700, '#4b5a4b');
+    t('P. unit.', W - P - 150, y + 33, 18, 700, '#4b5a4b', 'right'); t('Total', W - P - 18, y + 33, 18, 700, '#4b5a4b', 'right');
+    y += 50;
+    for (const i of o.items) {
+      y += 42;
+      const names = wrap(i.name, W - 2 * P - 290, 24, 700);
+      t(i.qty + '×', P + 18, y, 24, 800, ink);
+      names.forEach((l, k) => t(l, P + 100, y + k * 32, 24, 700, '#1c2a1c'));
+      t(usd(i.unit_usd), W - P - 150, y, 22, 500, '#4b5a4b', 'right'); t(usd(i.unit_usd * i.qty), W - P - 18, y, 24, 700, '#1c2a1c', 'right');
+      y += (names.length - 1) * 32;
+      const extra = [i.options.length ? i.options.join(', ') : '', i.note ? 'Nota: ' + i.note : ''].filter(Boolean).join(' · ');
+      if (extra) for (const l of wrap(extra, W - 2 * P - 290, 19, 400)) { y += 28; t(l, P + 100, y, 19, 400, '#7a867a'); }
+      y += 22; rule(y);
+    }
+    y += 36;
+    c.fillStyle = '#f3f6f1'; c.beginPath(); c.roundRect(P, y, W - 2 * P, 170, 18); c.fill();
+    t('TOTAL', P + 28, y + 62, 24, 700, '#4b5a4b'); t(usd(o.total_usd), W - P - 28, y + 66, 50, 800, ink, 'right');
+    t('Equivalente en bolívares', P + 28, y + 118, 22, 500, '#4b5a4b'); t(bs(o.total_usd, bsRate), W - P - 28, y + 120, 30, 700, '#1c2a1c', 'right');
+    t('Tasa: Bs ' + fmt(bsRate) + ' por USD', W - P - 28, y + 152, 17, 400, '#7a867a', 'right');
+    y += 214;
+    t('Forma de pago', P, y, 18, 600, '#7a867a'); t('Monto a pagar', W / 2, y, 18, 600, '#7a867a');
+    y += 34; t(m?.name || '', P, y, 26, 700, '#1c2a1c'); t(pay, W / 2, y, 26, 700, '#1c2a1c');
+    if (o.payment_ref) { y += 44; t('Referencia', P, y, 18, 600, '#7a867a'); y += 34; t(o.payment_ref, P, y, 26, 700, '#1c2a1c'); }
+    y += 62; rule(y); y += 58;
+    t('¡Gracias por tu compra!', W / 2, y, 32, 800, ink, 'center');
+    if (cfg.whatsapp) { y += 42; t('WhatsApp +' + cfg.whatsapp, W / 2, y, 22, 500, '#4b5a4b', 'center'); }
+    y += 40; t('Documento no fiscal', W / 2, y, 16, 400, '#9aa59a', 'center');
+    return y + 48;
+  };
+  const H = draw(document.createElement('canvas').getContext('2d')), cv = document.createElement('canvas');
+  cv.width = W * 2; cv.height = H * 2;
+  const c = cv.getContext('2d'); c.scale(2, 2); draw(c);
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+
+// Abre el menú de compartir (WhatsApp, etc.) con la imagen; si el aparato no lo permite, la descarga
+async function sendInvoice(id) {
+  const o = orders.find(x => x.id === id);
+  toast('Preparando factura…');
+  try {
+    const blob = await invoiceImage(o), name = `factura-${o.number}.png`, cap = window.Capacitor, plug = cap?.Plugins;
+    if (cap?.isNativePlatform?.() && plug?.Filesystem && plug?.Share) {
+      const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(blob); });
+      const { uri } = await plug.Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+      return await plug.Share.share({ title: 'Factura #' + o.number, files: [uri] });
+    }
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'Factura #' + o.number });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    toast('Imagen descargada: adjúntala en el chat de WhatsApp');
+  } catch (e) { if (e.name !== 'AbortError') toast('No se pudo compartir la factura'); }
+}
+
+// ---------- Ventas ----------
+let sp = 'hoy', scrit = 'entregado', ssub = 'resumen', ssort = 'qty', sfrom = '', sto = '';
+const DAY = 864e5, dstart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+
+function salesRange() {
+  const t = dstart(Date.now());
+  if (sp === 'hoy') return [t, new Date(+t + DAY)];
+  if (sp === 'ayer') return [new Date(+t - DAY), t];
+  if (sp === '7d') return [new Date(+t - 6 * DAY), new Date(+t + DAY)];
+  if (sp === 'mes') return [new Date(t.getFullYear(), t.getMonth(), 1), new Date(+t + DAY)];
+  const a = sfrom ? dstart(sfrom + 'T00:00:00') : t, b = sto ? dstart(sto + 'T00:00:00') : t;
+  return [a, new Date(+(b < a ? a : b) + DAY)];
+}
+
+async function fetchOrders(from, to, statuses) {
+  let all = [];
+  for (let start = 0; ; start += 1000) {
+    const page = await run(sb.from('orders').select('*').gte('created_at', from).lt('created_at', to).in('status', statuses).order('created_at').range(start, start + 999));
+    all = all.concat(page);
+    if (page.length < 1000) return all;
+  }
+}
+
+async function loadSales() {
+  const [a, b] = salesRange();
+  const rows = await fetchOrders(a.toISOString(), b.toISOString(),
+    scrit === 'entregado' ? ['entregado'] : ['nuevo', 'preparando', 'listo', 'en_camino', 'entregado']);
+  const chip = (attr, key, cur, label) => `<button class="schip ${cur === key ? 'on' : ''}" ${attr}="${key}">${label}</button>`;
+  $('#sales').innerHTML = `
+    <div class="chips" style="padding-bottom:4px">${chip('data-ss', 'resumen', ssub, 'Resumen')}${chip('data-ss', 'top', ssub, 'Más vendidos')}</div>
+    <div class="chips" style="padding-top:8px">${[['hoy', 'Hoy'], ['ayer', 'Ayer'], ['7d', '7 días'], ['mes', 'Este mes'], ['rango', 'Fechas']].map(([k, l]) => chip('data-sp', k, sp, l)).join('')}</div>
+    ${sp === 'rango' ? `<div class="inline" style="margin:0 0 12px"><div class="f"><small style="color:var(--muted)">Desde</small><input type="date" id="sf" value="${sfrom}"></div>
+      <div class="f"><small style="color:var(--muted)">Hasta</small><input type="date" id="sto" value="${sto}"></div></div>` : ''}
+    <div class="chips" style="padding-top:0"><span style="align-self:center;font-size:13px;color:var(--muted)">Contar:</span>${chip('data-sc', 'entregado', scrit, 'Solo entregados')}${chip('data-sc', 'todos', scrit, 'Todos (sin cancelados)')}</div>
+    ${ssub === 'resumen' ? salesSummary(rows) : topProducts(rows)}`;
+  document.querySelectorAll('[data-ss]').forEach(x => x.onclick = () => { ssub = x.dataset.ss; loadSales(); });
+  document.querySelectorAll('[data-sp]').forEach(x => x.onclick = () => { sp = x.dataset.sp; loadSales(); });
+  document.querySelectorAll('[data-sc]').forEach(x => x.onclick = () => { scrit = x.dataset.sc; loadSales(); });
+  document.querySelectorAll('[data-sort]').forEach(x => x.onclick = () => { ssort = x.dataset.sort; loadSales(); });
+  if ($('#sf')) { $('#sf').onchange = e => { sfrom = e.target.value; loadSales(); }; $('#sto').onchange = e => { sto = e.target.value; loadSales(); }; }
+}
+
+function salesSummary(rows) {
+  const bsOf = o => o.total_usd * (Number(o.rate_bs) || rate);
+  const totUsd = rows.reduce((s, o) => s + Number(o.total_usd), 0), totBs = rows.reduce((s, o) => s + bsOf(o), 0);
+  const byM = {}, byD = {};
+  rows.forEach(o => {
+    const m = methods.find(x => x.id === o.payment_method_id), cur = o.pay_currency || m?.currency || 'USD';
+    const e = byM[o.payment_method_id] ??= { name: m?.name || 'Sin método', cur, n: 0, amt: 0, usd: 0 };
+    e.n++; e.usd += Number(o.total_usd); e.amt += o.pay_amount != null ? Number(o.pay_amount) : o.total_usd * rateOf(cur, cfg);
+    const d = byD[dayKey(o.created_at)] ??= { n: 0, usd: 0, bs: 0 };
+    d.n++; d.usd += Number(o.total_usd); d.bs += bsOf(o);
+  });
+  const delivery = rows.filter(o => o.delivery_type === 'delivery').length;
+  return `<div class="kpis">
+    <div class="kpi wide"><small>Total vendido: lo que deberías tener</small><b>${usd(totUsd)}</b><small style="margin-top:6px">En bolívares: <b style="display:inline;font-size:18px">Bs ${fmt(totBs)}</b></small></div>
+    <div class="kpi"><small>Pedidos</small><b>${rows.length}</b></div>
+    <div class="kpi"><small>Promedio por pedido</small><b>${usd(rows.length ? totUsd / rows.length : 0)}</b></div>
+    <div class="kpi"><small>Delivery</small><b>${delivery}</b></div>
+    <div class="kpi"><small>Retiro en local</small><b>${rows.length - delivery}</b></div></div>
+  <div class="card"><b>Por método de pago</b>
+    <p style="font-size:13px;color:var(--ink-muted);margin-top:2px">Lo que debe estar en cada cuenta o caja según los pedidos del período.</p>
+    ${rows.length ? `<table class="dtbl"><tr><th>Método</th><th class="r">Pedidos</th><th class="r">Monto</th></tr>
+    ${Object.values(byM).map(e => `<tr><td>${esc(e.name)}</td><td class="r">${e.n}</td><td class="r"><b>${money(e.amt, e.cur)}</b><br><small style="color:var(--ink-muted)">≈ ${usd(e.usd)}</small></td></tr>`).join('')}</table>` : '<p class="empty" style="color:var(--ink-muted);padding:20px 0">No hay ventas en este período</p>'}</div>
+  ${rows.length ? `<div class="card" style="margin-top:14px"><b>Por día</b>
+    <table class="dtbl"><tr><th>Fecha</th><th class="r">Pedidos</th><th class="r">Total</th></tr>
+    ${Object.keys(byD).sort().reverse().map(k => `<tr><td>${dayLabel(k)}</td><td class="r">${byD[k].n}</td><td class="r"><b>${usd(byD[k].usd)}</b><br><small style="color:var(--ink-muted)">Bs ${fmt(byD[k].bs)}</small></td></tr>`).join('')}</table></div>` : ''}`;
+}
+
+function topProducts(rows) {
+  const items = {};
+  rows.forEach(o => o.items.forEach(i => { const e = items[i.product_id ?? i.name] ??= { name: i.name, qty: 0, usd: 0 }; e.qty += i.qty; e.usd += i.qty * i.unit_usd; }));
+  const list = Object.values(items).sort((a, b) => b[ssort] - a[ssort]).slice(0, 20), max = list[0]?.[ssort] || 1;
+  return `<div class="chips" style="padding-top:0"><button class="schip ${ssort === 'qty' ? 'on' : ''}" data-sort="qty">Por cantidad</button><button class="schip ${ssort === 'usd' ? 'on' : ''}" data-sort="usd">Por ingresos</button></div>
+    <div class="card">${list.length ? list.map((e, i) => `<div class="rk"><span class="n ${i < 3 ? 'top3' : ''}">${i + 1}</span>
+      <div class="bd"><b>${esc(e.name)}</b><div class="bar"><i style="width:${Math.round(e[ssort] / max * 100)}%"></i></div></div>
+      <div class="vl">${e.qty} uds<small>${usd(e.usd)}</small></div></div>`).join('') : '<p class="empty" style="color:var(--ink-muted);padding:24px 0">Aún no hay ventas en este período</p>'}</div>`;
 }
 
 function printOrder(id) {
@@ -403,44 +617,33 @@ async function loadPromos() {
 }
 
 // ---------- Ajustes ----------
+let sview = 'negocio', hoursData = [];
+const SG = [['negocio', 'Negocio'], ['apariencia', 'Apariencia'], ['pagos', 'Tasas y pagos'], ['horario', 'Horario'], ['cuenta', 'Cuenta']];
+
+function updateHeader() {
+  $('#tn').textContent = cfg.negocio;
+  $('#rt').textContent = `Bs ${fmt(cfg.tasa_bs || 1)} · USDT ${fmt(cfg.tasa_usdt || 1)}`;
+}
+
 async function loadSettingsTab() {
-  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; $('#tn').textContent = cfg.negocio;
-  let hours;
-  [methods, hours] = await Promise.all([
+  cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; updateHeader();
+  [methods, hoursData] = await Promise.all([
     run(sb.from('payment_methods').select('*').order('id')),
     run(sb.from('business_hours').select('*'))
   ]);
-  const colorRow = (p, title) => `<b style="display:block;margin-top:14px">${title}</b><div class="inline">${[['bg', 'Fondo'], ['accent', 'Botones'], ['ink', 'Texto de tarjetas']].map(([k, l]) =>
-    `<div style="flex:1"><label>${l}</label><input id="${p}${k}" type="color" value="${cfg[p + '_' + k] || DEFAULT_THEME[k]}" style="height:44px;padding:4px"></div>`).join('')}</div>`;
-  $('#settings').innerHTML = `<div class="grid2">
-    <div class="card"><b>Negocio</b>
-      <label>Nombre</label><input id="sn" value="${esc(cfg.negocio)}">
-      <label>Eslogan (opcional)</label><input id="ss" value="${esc(cfg.slogan)}">
-      <label>Mensaje de temporada del catálogo (opcional)</label><input id="sd" value="${esc(cfg.cat_deco)}" placeholder="Ej: 🎃 ¡Feliz Halloween! 🎃">
-      <label>Tasa del día (Bs por USD)</label><input id="sr" type="number" step="0.01" min="0" value="${esc(cfg.tasa_bs)}">
-      <label>WhatsApp del negocio (solo números). Colocar +58 o el código del país registrado del WhatsApp</label><input id="sw" value="${esc(cfg.whatsapp)}">
-      <label>Link del catálogo (para enviar el seguimiento por WhatsApp)</label><input id="su" type="url" placeholder="https://..." value="${esc(cfg.catalogo_url)}">
-      <button class="btn" style="margin-top:16px" id="saveS">Guardar</button></div>
-    <div class="card"><b>Horario de atención</b>
-      <p class="muted" style="font-size:13px;margin-top:4px">Si un día no está marcado, el catálogo dice "Hoy no abrimos". Deja las horas vacías si abres todo el día.</p>
-      <table><tr><th>Día</th><th>Abierto</th><th>Desde</th><th>Hasta</th></tr>
-      ${[1, 2, 3, 4, 5, 6, 0].map(d => { const h = hours.find(x => x.day === d); return `<tr><td>${DAYS[d]}</td>
-        <td><input type="checkbox" data-h="${d}" data-k="enabled" style="width:22px;height:22px" ${h.enabled ? 'checked' : ''}></td>
-        <td><input type="time" data-h="${d}" data-k="from_time" value="${(h.from_time || '').slice(0, 5)}"></td>
-        <td><input type="time" data-h="${d}" data-k="to_time" value="${(h.to_time || '').slice(0, 5)}"></td></tr>`; }).join('')}</table>
-      <button class="btn" style="margin-top:16px" id="saveH">Guardar horario</button></div>
-    <div class="card"><b>Colores</b>${colorRow('cat', 'Catálogo (lo que ven los clientes)')}${colorRow('pan', 'Sistema (este panel)')}
-      <div class="inline"><button class="btn" id="saveC">Guardar colores</button><button class="btn ghost" id="resetC">Restablecer</button></div></div>
-    <div class="card" style="grid-column:1/-1"><b>Temas del catálogo</b>
-      <p class="muted" style="font-size:13px;margin-top:4px">Toca un tema para aplicarlo: cambia los colores y el mensaje del catálogo de tus clientes al instante.</p>
-      ${THEME_GROUPS.map(g => `<b style="display:block;margin-top:16px;font-size:14px">${g}</b><div class="themes">${THEMES.filter(t => t.group === g).map(t =>
-        `<button class="theme ${cfg.cat_theme === t.id ? 'on' : ''}" data-theme="${t.id}"><span class="sw"><i style="background:${t.bg}"></i><i style="background:${t.accent}"></i><i style="background:${t.ink}"></i></span><span>${t.emoji} ${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>
-    <div class="card"><b>Métodos de pago</b>
-      <table>${methods.map(m => `<tr><td>${esc(m.name)} <span class="muted">(${esc(m.currency)}${m.requires_reference ? ', pide referencia' : ''})</span></td>
-        <td><input type="checkbox" data-pm="${m.id}" style="width:22px;height:22px" ${m.active ? 'checked' : ''}></td></tr>`).join('')}</table>
-      <div class="inline"><input id="pn" placeholder="Nombre"><input id="pc" placeholder="Moneda (USD, Bs, USDT…)">
-      <label style="display:flex;gap:6px;align-items:center;margin:0"><input id="pr" type="checkbox" style="width:auto;flex:none;min-width:0">Pide referencia</label>
-      <button class="btn small" id="addPm">Agregar</button></div></div></div>`;
+  $('#settings').innerHTML = `<div class="chips">${SG.map(([k, l]) => `<button class="schip ${sview === k ? 'on' : ''}" data-sg="${k}">${l}</button>`).join('')}</div><div id="sg"></div>`;
+  document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sview = b.dataset.sg; loadSettingsTab(); });
+  ({ negocio: gNegocio, apariencia: gApariencia, pagos: gPagos, horario: gHorario, cuenta: gCuenta })[sview]();
+}
+
+function gNegocio() {
+  $('#sg').innerHTML = `<div class="card"><b>Datos del negocio</b>
+    <label>Nombre</label><input id="sn" value="${esc(cfg.negocio)}">
+    <label>Eslogan (opcional)</label><input id="ss" value="${esc(cfg.slogan)}">
+    <label>Mensaje de temporada del catálogo (opcional)</label><input id="sd" value="${esc(cfg.cat_deco)}" placeholder="Ej: 🎃 ¡Feliz Halloween! 🎃">
+    <label>WhatsApp del negocio (solo números). Colocar +58 o el código del país registrado del WhatsApp</label><input id="sw" value="${esc(cfg.whatsapp)}">
+    <label>Link del catálogo (para enviar el seguimiento por WhatsApp)</label><input id="su" type="url" placeholder="https://..." value="${esc(cfg.catalogo_url)}">
+    <button class="btn" style="margin-top:16px" id="saveS">Guardar</button></div>`;
   $('#saveS').onclick = async () => {
     const url = $('#su').value.trim();
     if (url) { try { new URL(url); } catch { return toast('El link del catálogo no es válido (debe empezar con https://)'); } }
@@ -448,17 +651,21 @@ async function loadSettingsTab() {
       { key: 'negocio', value: $('#sn').value.trim() },
       { key: 'slogan', value: $('#ss').value.trim() },
       { key: 'cat_deco', value: $('#sd').value.trim() },
-      { key: 'tasa_bs', value: $('#sr').value },
       { key: 'whatsapp', value: $('#sw').value.replace(/\D/g, '') },
       { key: 'catalogo_url', value: url }]));
     toast('Guardado'); loadSettingsTab();
   };
-  $('#saveH').onclick = async () => {
-    const q = (d, k) => document.querySelector(`[data-h="${d}"][data-k="${k}"]`);
-    const rows = [0, 1, 2, 3, 4, 5, 6].map(d => ({ day: d, enabled: q(d, 'enabled').checked, from_time: q(d, 'from_time').value || null, to_time: q(d, 'to_time').value || null }));
-    if (rows.some(r => !r.from_time !== !r.to_time)) return toast('Pon la hora de apertura y la de cierre, o deja las dos vacías');
-    await run(sb.from('business_hours').upsert(rows)); toast('Guardado');
-  };
+}
+
+function gApariencia() {
+  const colorRow = (p, title) => `<b style="display:block;margin-top:14px">${title}</b><div class="inline">${[['bg', 'Fondo'], ['accent', 'Botones'], ['ink', 'Texto de tarjetas']].map(([k, l]) =>
+    `<div style="flex:1"><label>${l}</label><input id="${p}${k}" type="color" value="${cfg[p + '_' + k] || DEFAULT_THEME[k]}" style="height:44px;padding:4px"></div>`).join('')}</div>`;
+  $('#sg').innerHTML = `<div class="card"><b>Temas del catálogo</b>
+      <p class="muted" style="font-size:13px;margin-top:4px">Toca un tema para aplicarlo: cambia los colores y el mensaje del catálogo de tus clientes al instante.</p>
+      ${THEME_GROUPS.map(g => `<b style="display:block;margin-top:16px;font-size:14px">${g}</b><div class="themes">${THEMES.filter(t => t.group === g).map(t =>
+        `<button class="theme ${cfg.cat_theme === t.id ? 'on' : ''}" data-theme="${t.id}"><span class="sw"><i style="background:${t.bg}"></i><i style="background:${t.accent}"></i><i style="background:${t.ink}"></i></span><span>${t.emoji} ${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>
+    <div class="card" style="margin-top:14px"><b>Colores</b>${colorRow('cat', 'Catálogo (lo que ven los clientes)')}${colorRow('pan', 'Sistema (este panel)')}
+      <div class="inline"><button class="btn" id="saveC">Guardar colores</button><button class="btn ghost" id="resetC">Restablecer</button></div></div>`;
   const saveColors = async (get, extra) => {
     await run(sb.from('settings').upsert([...['cat', 'pan'].flatMap(p => ['bg', 'accent', 'ink'].map(k => ({ key: p + '_' + k, value: get(p, k) }))), ...extra]));
     cfg = await loadSettings(); applyTheme(cfg, 'pan'); toast('Guardado'); loadSettingsTab();
@@ -472,12 +679,87 @@ async function loadSettingsTab() {
       { key: 'cat_theme', value: t.id }, { key: 'cat_deco', value: t.msg ? `${t.emoji} ${t.msg} ${t.emoji}` : '' }]));
     toast('Tema aplicado'); loadSettingsTab();
   });
-  document.querySelectorAll('[data-pm]').forEach(c => c.onchange = async () => {
-    await run(sb.from('payment_methods').update({ active: c.checked }).eq('id', c.dataset.pm)); toast('Guardado');
+}
+
+function gPagos() {
+  const curSel = (cur, attr) => `<select ${attr}>${['USD', 'Bs', 'USDT'].map(c => `<option ${c.toLowerCase() === String(cur).toLowerCase() ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+  $('#sg').innerHTML = `<div class="card"><b>Tasas del día</b>
+      <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Los clientes no ven estas tasas: solo ven los montos ya calculados en bolívares y USDT.</p>
+      <label>Bolívares (Bs) por 1 USD</label><input id="tb" type="number" step="0.01" min="0" value="${esc(cfg.tasa_bs)}">
+      <label>USDT por 1 USD</label><input id="tu" type="number" step="0.0001" min="0" value="${esc(cfg.tasa_usdt)}">
+      <button class="btn" style="margin-top:16px" id="saveR">Guardar tasas</button></div>
+    <h3 style="margin:22px 0 4px;font-size:18px">Métodos de pago</h3>
+    <p style="font-size:13px;margin-bottom:10px;color:var(--muted)">Activa, edita o borra los métodos. Los datos para pagar (pago móvil, banco, billetera) los ve el cliente al hacer su pedido.</p>
+    ${methods.map(m => `<div class="mcard">
+      <div class="inline" style="margin-top:0;align-items:center"><input data-mf="name" data-id="${m.id}" value="${esc(m.name)}" style="font-weight:700;font-size:16px">
+        <div class="f" style="text-align:center"><small>Activo</small><input class="tgl" type="checkbox" data-mf="active" data-id="${m.id}" ${m.active ? 'checked' : ''}></div></div>
+      <div class="inline" style="align-items:end"><div class="f" style="flex:1"><small>Moneda</small>${curSel(m.currency, `data-mf="currency" data-id="${m.id}"`)}</div>
+        <div class="f" style="text-align:center"><small>Pide referencia</small><input class="tgl" type="checkbox" data-mf="requires_reference" data-id="${m.id}" ${m.requires_reference ? 'checked' : ''}></div></div>
+      <label>Datos para pagar (los ve el cliente)</label>
+      <textarea data-mf="details" data-id="${m.id}" rows="3" placeholder="Ej: Banco 0102 · Teléfono 0424-0000000 · Cédula V-00.000.000">${esc(m.details)}</textarea>
+      <button class="btn danger small" data-delpm="${m.id}" style="margin-top:10px">Borrar método</button></div>`).join('')}
+    <details class="newbox"><summary>＋ Nuevo método de pago</summary>
+      <label>Nombre</label><input id="pn" placeholder="Ej: Zelle, Binance, Transferencia">
+      <label>Moneda</label>${curSel('USD', 'id="pc"')}
+      <label>Datos para pagar</label><textarea id="pd" rows="3"></textarea>
+      <label style="display:flex;gap:10px;align-items:center"><input id="pr" type="checkbox" class="tgl">Pide referencia</label>
+      <button class="btn" style="margin:12px 0" id="addPm">Agregar</button></details>`;
+  $('#saveR').onclick = async () => {
+    const b = +$('#tb').value, u = +$('#tu').value;
+    if (!(b > 0) || !(u > 0)) return toast('Las tasas deben ser mayores que cero');
+    await run(sb.from('settings').upsert([{ key: 'tasa_bs', value: String(b) }, { key: 'tasa_usdt', value: String(u) }]));
+    toast('Tasas guardadas'); loadSettingsTab();
+  };
+  document.querySelectorAll('[data-mf]').forEach(i => i.onchange = async () => {
+    const f = i.dataset.mf, t = i.value.trim();
+    if (f === 'name' && !t) { toast('El nombre no puede quedar vacío'); return loadSettingsTab(); }
+    const v = f === 'active' || f === 'requires_reference' ? i.checked : f === 'details' ? (t || null) : t;
+    await run(sb.from('payment_methods').update({ [f]: v }).eq('id', i.dataset.id)); toast('Guardado');
+  });
+  document.querySelectorAll('[data-delpm]').forEach(b => b.onclick = async () => {
+    const { count } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq('payment_method_id', b.dataset.delpm);
+    if (count) return toast('Este método ya tiene pedidos: desactívalo en vez de borrarlo');
+    if (!confirm('¿Borrar este método de pago?')) return;
+    await run(sb.from('payment_methods').delete().eq('id', b.dataset.delpm)); loadSettingsTab();
   });
   $('#addPm').onclick = async () => {
-    const name = $('#pn').value.trim(), currency = $('#pc').value.trim(); if (!name || !currency) return toast('Falta nombre o moneda');
-    await run(sb.from('payment_methods').insert({ name, currency, requires_reference: $('#pr').checked })); loadSettingsTab();
+    const name = $('#pn').value.trim(); if (!name) return toast('Escribe el nombre del método');
+    await run(sb.from('payment_methods').insert({ name, currency: $('#pc').value, details: $('#pd').value.trim() || null, requires_reference: $('#pr').checked }));
+    loadSettingsTab();
+  };
+}
+
+function gHorario() {
+  $('#sg').innerHTML = `<div class="card"><b>Horario de atención</b>
+    <p class="muted" style="font-size:13px;margin-top:4px">Si un día no está marcado, el catálogo dice "Hoy no abrimos". Deja las horas vacías si abres todo el día.</p>
+    <table><tr><th>Día</th><th>Abierto</th><th>Desde</th><th>Hasta</th></tr>
+    ${[1, 2, 3, 4, 5, 6, 0].map(d => { const h = hoursData.find(x => x.day === d); return `<tr><td>${DAYS[d]}</td>
+      <td><input type="checkbox" data-h="${d}" data-k="enabled" style="width:22px;height:22px" ${h.enabled ? 'checked' : ''}></td>
+      <td><input type="time" data-h="${d}" data-k="from_time" value="${(h.from_time || '').slice(0, 5)}"></td>
+      <td><input type="time" data-h="${d}" data-k="to_time" value="${(h.to_time || '').slice(0, 5)}"></td></tr>`; }).join('')}</table>
+    <button class="btn" style="margin-top:16px" id="saveH">Guardar horario</button></div>`;
+  $('#saveH').onclick = async () => {
+    const q = (d, k) => document.querySelector(`[data-h="${d}"][data-k="${k}"]`);
+    const rows = [0, 1, 2, 3, 4, 5, 6].map(d => ({ day: d, enabled: q(d, 'enabled').checked, from_time: q(d, 'from_time').value || null, to_time: q(d, 'to_time').value || null }));
+    if (rows.some(r => !r.from_time !== !r.to_time)) return toast('Pon la hora de apertura y la de cierre, o deja las dos vacías');
+    await run(sb.from('business_hours').upsert(rows)); toast('Guardado');
+  };
+}
+
+async function gCuenta() {
+  const { data } = await sb.auth.getUser();
+  $('#sg').innerHTML = `<div class="card"><b>Cambiar contraseña</b>
+    <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Sesión iniciada como ${esc(data.user?.email)}</p>
+    <label>Contraseña nueva (mínimo 8 caracteres)</label><input id="np1" type="password" autocomplete="new-password">
+    <label>Repite la contraseña nueva</label><input id="np2" type="password" autocomplete="new-password">
+    <button class="btn" style="margin-top:16px" id="savePw">Cambiar contraseña</button></div>`;
+  $('#savePw').onclick = async () => {
+    const a = $('#np1').value;
+    if (a.length < 8) return toast('La contraseña debe tener al menos 8 caracteres');
+    if (a !== $('#np2').value) return toast('Las contraseñas no coinciden');
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return toast(error.message);
+    $('#np1').value = $('#np2').value = ''; toast('Contraseña actualizada');
   };
 }
 </script>
