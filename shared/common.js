@@ -1,7 +1,13 @@
 const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
 const usd = n => '$' + Number(n).toFixed(2);
-const bs = (n, rate) => 'Bs ' + (n * rate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = n => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const bs = (n, rate) => 'Bs ' + fmt(n * rate);
+// Cuántas unidades de una moneda (USD, Bs o USDT) equivalen a 1 USD, según las tasas de Ajustes
+const rateOf = (cur, cfg) => { const c = String(cur).toLowerCase(); return c === 'bs' ? Number(cfg.tasa_bs) || 1 : c === 'usdt' ? Number(cfg.tasa_usdt) || 1 : 1; };
+// Texto de un monto en dólares convertido a la moneda de un método de pago
+const money = (v, cur) => { const c = String(cur).toLowerCase(); return c === 'usd' ? usd(v) : (c === 'bs' ? 'Bs' : String(cur).toUpperCase()) + ' ' + fmt(v); };
+const payAmt = (n, cur, cfg) => money(n * rateOf(cur, cfg), cur);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function toast(msg) {
@@ -27,13 +33,14 @@ const DEFAULT_THEME = { bg: '#017127', accent: '#f0ff24', ink: '#0b570d' };
 
 // Aplica los colores guardados en Ajustes. prefix: 'cat' (catálogo) o 'pan' (panel).
 // El color de las letras se calcula para que siempre se lean bien (contraste mínimo 4.5)
+const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+const blend = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v * (1 - t) + rgb(b)[i] * t).toString(16).padStart(2, '0')).join('');
+const lum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const best = bg => contrast('#ffffff', bg) >= contrast('#111111', bg) ? '#ffffff' : '#111111';
+
 function applyTheme(cfg, prefix) {
   const get = k => cfg[prefix + '_' + k] || DEFAULT_THEME[k];
-  const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
-  const blend = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v * (1 - t) + rgb(b)[i] * t).toString(16).padStart(2, '0')).join('');
-  const lum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const best = bg => contrast('#ffffff', bg) >= contrast('#111111', bg) ? '#ffffff' : '#111111';
   const text = best(get('bg'));
   const s = document.documentElement.style;
   s.setProperty('--bg', get('bg'));
