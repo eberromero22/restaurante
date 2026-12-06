@@ -109,6 +109,12 @@
   .seg input:checked + span { background: var(--bg); color: var(--text); }
   .pm { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 0; padding: 14px; border: 2px solid var(--line2); border-radius: 14px; color: var(--ink); font-weight: 600; cursor: pointer; }
   .pm:has(input:checked) { border-color: var(--bg); background: var(--page); }
+  .paybox { margin-top: 12px; border: 2px dashed var(--bg); border-radius: 14px; padding: 14px; }
+  .pamt { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .pamt b { font-size: 22px; font-weight: 800; }
+  .pdet { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line2); }
+  .pdet small { display: block; color: var(--sub); font-weight: 600; margin-bottom: 4px; }
+  .pdet pre { white-space: pre-wrap; font: inherit; line-height: 1.5; margin: 0 0 10px; }
   .pm input { width: 20px; height: 20px; min-width: 0; padding: 0; accent-color: var(--bg); }
 
   /* Seguimiento */
@@ -140,7 +146,7 @@
   <header class="hero"><div class="wrap">
     <img class="logo" src="../shared/logo.png" alt="">
     <div><h1 id="name">Menú</h1><p id="slogan"></p>
-      <div class="pills"><span class="pill" id="status"></span><span class="pill" id="rate"></span></div></div>
+      <div class="pills"><span class="pill" id="status"></span></div></div>
   </div><div class="wrap" id="deco"></div></header>
   <div id="top"></div>
   <div class="search"><input id="q" type="search" placeholder="Buscar en el menú" autocomplete="off"></div>
@@ -293,6 +299,18 @@ function renderCartItems() {
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.d]; if (--l.qty < 1) cart.splice(+b.dataset.d, 1); renderCartItems(); renderCartBar(); });
   document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { cart[+b.dataset.i].qty = Math.min(50, cart[+b.dataset.i].qty + 1); renderCartItems(); renderCartBar(); });
   $('#send').textContent = `Realizar pedido · ${usd(cartTotal())}`;
+  syncPay();
+}
+
+// Muestra el monto exacto a pagar en la moneda elegida y los datos para pagar
+function syncPay() {
+  if (!$('#payBox')) return;
+  const m = methods.find(x => x.id === +document.querySelector('[name="pm"]:checked').value);
+  $('#addrBox').hidden = document.querySelector('[name="dt"]:checked').value === 'retiro';
+  $('#refBox').hidden = !m.requires_reference;
+  $('#payBox').innerHTML = `<div class="pamt"><span>Monto a pagar</span><b>${payAmt(cartTotal(), m.currency, cfg)}</b></div>`
+    + (m.details ? `<div class="pdet"><small>Datos para pagar</small><pre>${esc(m.details)}</pre><button class="btn ghost small" id="cpy">Copiar datos</button></div>` : '');
+  if ($('#cpy')) $('#cpy').onclick = () => navigator.clipboard.writeText(m.details).then(() => toast('Datos copiados'), () => toast('No se pudo copiar'));
 }
 
 function openCart() {
@@ -316,16 +334,13 @@ function openCart() {
         <div id="addrBox"><label>Dirección</label><input id="ca" autocomplete="street-address"></div></div>
       <div class="sec"><h3>Pago</h3>
         ${methods.map((m, i) => `<label class="pm"><span>${esc(m.name)} <small style="color:var(--sub);font-weight:500">${esc(m.currency)}</small></span><input type="radio" name="pm" value="${m.id}" ${i === 0 ? 'checked' : ''}></label>`).join('')}
-        <div id="refBox"><label>Referencia del pago</label><input id="cr"></div></div>
+        <div class="paybox" id="payBox"></div>
+        <div id="refBox"><label>Referencia del pago</label><input id="cr" placeholder="Número de referencia o comprobante"></div></div>
       <div class="sec"><h3>Notas del pedido</h3><input id="cx" placeholder="Opcional" style="margin-top:8px"></div>
       <div style="height:16px"></div>
     </div></div>
     <div class="foot"><button class="btn" id="send"></button></div>`;
-  const sync = () => {
-    $('#addrBox').hidden = document.querySelector('[name="dt"]:checked').value === 'retiro';
-    $('#refBox').hidden = !methods.find(m => m.id === +document.querySelector('[name="pm"]:checked').value).requires_reference;
-  };
-  $('#cartPanel').onchange = sync; sync();
+  $('#cartPanel').onchange = syncPay; syncPay();
   $('#cartPanel').querySelector('[data-close]').onclick = () => closeSheet('#cartSheet');
   $('#send').onclick = submit;
   renderCartItems(); openSheet('#cartSheet');
@@ -388,7 +403,6 @@ async function loadConfig() {
   rate = Number(cfg.tasa_bs) || 1;
   applyTheme(cfg, 'cat');
   $('#name').textContent = cfg.negocio; document.title = cfg.negocio; $('#slogan').textContent = cfg.slogan;
-  $('#rate').textContent = `Tasa: ${rate} Bs/USD`;
 }
 
 (async () => {
