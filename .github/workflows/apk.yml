@@ -20,7 +20,7 @@ jobs:
       - run: npm install
       - run: sh scripts/build-www.sh
       - run: npx cap add android
-      - run: npx capacitor-assets generate --android --iconBackgroundColor '#017127' --iconBackgroundColorDark '#017127'
+      - run: sh scripts/set-icon.sh
       - run: ./gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
