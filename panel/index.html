@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel</title>
 <link rel="icon" href="../shared/logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#017127">
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
   [hidden] { display: none !important; }
@@ -104,6 +106,40 @@
   .mcard { background: #fff; color: var(--ink); border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
   .mcard textarea { width: 100%; }
   .btn.wa { width: 100%; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+  .ord { border-left: 6px solid var(--st, #ccc); }
+  .tg.ok { background: #d8f5df; color: #14532d; }
+  .tg.warn { background: #fff1c9; color: #7a4b00; }
+  .hint { font-size: 12px; color: var(--ink-muted); text-align: center; }
+  .acts2 .btn { padding: 8px 6px; font-size: 14px; }
+  .card .schip, .mcard .schip { background: #eef1ec; }
+  .card .schip.on, .mcard .schip.on { background: var(--accent); }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin: 14px 0 6px; }
+  .cb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+  .cb i { display: block; width: 100%; background: var(--ink); border-radius: 6px 6px 0 0; }
+  .cb small { font-size: 11px; color: var(--ink-muted); }
+  .sign { text-align: center; font-size: 12px; color: var(--muted); opacity: .9; padding: 24px 16px 8px; }
+  #login .sign { padding-top: 20px; }
+  .lb { position: fixed; inset: 0; background: rgba(0, 0, 0, .94); display: none; z-index: 100; }
+  .lb.open { display: block; }
+  .lbw { width: 100%; height: 100%; overflow: auto; display: flex; }
+  .lbw img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+  .lbw.z img { max-width: none; max-height: none; width: 260%; cursor: zoom-out; }
+  .x { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; z-index: 5; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #fff; color: #111; font-size: 26px; line-height: 1; cursor: pointer; }
+
+  /* Tablet y PC: menú lateral y más columnas */
+  @media (min-width: 900px) {
+    body { padding: 76px 0 24px 224px; }
+    .top { position: fixed; left: 0; right: 0; top: 0; padding-left: 24px; }
+    .tabs { top: 69px; right: auto; width: 224px; flex-direction: column; gap: 4px; padding: 16px 12px; box-shadow: 2px 0 12px rgba(0, 0, 0, .18); }
+    .tab { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 6px 10px; border-radius: 14px; font-size: 15px; }
+    .tab .ic { padding: 6px 14px; }
+    section { max-width: 1280px; margin: 0 auto; padding: 0 28px 24px; }
+    #olist { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+    .kpis { grid-template-columns: repeat(4, 1fr); }
+    .kpi.wide { grid-column: span 2; }
+    .grid2 { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+  }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
   .theme { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: left; font-weight: 600; font-size: 14px; }
   .theme.on { outline: 3px solid var(--ink); }
@@ -121,8 +157,10 @@
   #ticket { display: none; }
   @media print {
     body > *:not(#ticket) { display: none !important; }
-    #ticket { display: block; width: 58mm; color: #000; background: #fff; font: 12px monospace; }
-    @page { margin: 2mm; }
+    #ticket { display: block; }
+    #ticket img { display: block; width: 58mm; }
+    .sign { display: none; }
+    @page { size: 58mm auto; margin: 0; }
   }
 </style>
 </head>
@@ -135,6 +173,7 @@
     <label>Contraseña</label><input id="pw" type="password" autocomplete="current-password">
     <button class="btn" style="width:100%;margin-top:18px" id="go">Entrar</button>
   </div>
+  <div class="sign">Desarrollado por analista de sistemas Eber Romero</div>
 </div>
 
 <div id="app" hidden>
@@ -144,6 +183,7 @@
   <section id="menu" hidden></section>
   <section id="promos" hidden></section>
   <section id="settings" hidden></section>
+  <footer class="sign">Desarrollado por analista de sistemas Eber Romero</footer>
   <nav class="tabs">
     <button class="tab on" data-t="orders"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>Pedidos</button>
     <button class="tab" data-t="sales"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span>Ventas</button>
@@ -152,7 +192,8 @@
     <button class="tab" data-t="settings"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>Ajustes</button>
   </nav>
 </div>
-<div id="ticket"></div>
+<div id="ticket"><img id="timg" alt=""></div>
+<div class="lb" id="lb"><button class="x" id="lbx" aria-label="Cerrar">×</button><div class="lbw" id="lbw"><img id="lbi" alt=""></div></div>
 <div id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0"></script>
@@ -162,11 +203,16 @@
 <script>
 let cfg = {}, rate = 1, audio, methods = [], channel;
 const COLS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino'], ['entregado', 'Entregados']];
-const nextOf = o => ({
-  nuevo: ['preparando', 'Aceptar'], preparando: ['listo', 'Listo'],
-  listo: o.delivery_type === 'delivery' ? ['en_camino', 'En camino'] : ['entregado', 'Entregado'],
-  en_camino: ['entregado', 'Entregado']
-})[o.status];
+const STC = { nuevo: '#ef4444', preparando: '#f59e0b', listo: '#22c55e', en_camino: '#3b82f6', entregado: '#9ca3af' };
+const nextOf = o => {
+  const m = methods.find(x => x.id === o.payment_method_id);
+  if (o.status === 'nuevo' && m && (m.requires_receipt || m.requires_reference) && !o.paid) return ['pay', 'Confirmar pago'];
+  return ({
+    nuevo: ['preparando', 'Aceptar'], preparando: ['listo', 'Listo'],
+    listo: o.delivery_type === 'delivery' ? ['en_camino', 'En camino'] : ['entregado', 'Entregado'],
+    en_camino: ['entregado', 'Entregado']
+  })[o.status];
+};
 const msgOf = o => ({
   preparando: `Aceptamos tu pedido #${o.number} y ya lo estamos preparando 👨‍🍳`,
   listo: o.delivery_type === 'delivery' ? `Tu pedido #${o.number} está listo y sale enseguida 🛵` : `Tu pedido #${o.number} está listo, ya puedes retirarlo 🏪`,
@@ -189,6 +235,9 @@ async function start() {
   $('#login').hidden = true; $('#app').hidden = false;
   cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan'); updateHeader();
   $('#rt').onclick = () => { sview = 'pagos'; showTab('settings'); };
+  $('#lbi').onclick = () => $('#lbw').classList.toggle('z');
+  $('#lbx').onclick = () => $('#lb').classList.remove('open');
+  refreshRates(true); setInterval(() => refreshRates(true), 30 * 60 * 1000);
   methods = await run(sb.from('payment_methods').select('*').order('id'));
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.t));
   await loadOrders();
@@ -244,40 +293,55 @@ function renderOrders() {
   $('#olist').innerHTML = html || `<p class="empty">No hay pedidos en "${COLS.find(c => c[0] === view)[1]}"</p>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; renderOrders(); });
   document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.st));
-  document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => printOrder(b.dataset.print));
+  document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pc), 'comanda'));
+  document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pr), 'recibo'));
+  document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => showReceipt(b.dataset.rc));
   document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => sendInvoice(b.dataset.inv));
 }
 
 function card(o) {
   const m = methods.find(x => x.id === o.payment_method_id);
-  const next = nextOf(o), text = msgOf(o);
+  const next = nextOf(o), text = msgOf(o), prepaid = m && (m.requires_receipt || m.requires_reference);
   const link = cfg.catalogo_url && o.status !== 'entregado' ? ' Sigue tu pedido: ' + new URL('?pedido=' + o.id, cfg.catalogo_url).href : '';
   const wa = text ? 'https://wa.me/' + o.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text + link) : '';
   const mins = Math.max(0, Math.round((Date.now() - new Date(o.created_at)) / 60000));
   const cur = o.pay_currency || m?.currency || 'USD';
-  return `<article class="ord">
+  const noCom = o.status === 'nuevo', noPay = !o.paid;
+  return `<article class="ord" style="--st:${STC[o.status]}">
     <div class="oh"><div><span class="num">#${o.number}</span><b>${esc(o.customer_name)}</b></div>
       <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : mins < 1440 ? `hace ${Math.floor(mins / 60)} h` : `hace ${Math.floor(mins / 1440)} d`}</small></div></div>
-    <div class="tags"><span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span></div>
+    <div class="tags"><span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span>
+      <span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
     ${o.delivery_type === 'delivery' ? `<div class="ln">📍 ${esc(o.address)}</div>` : ''}
     <div class="ln"><a href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a></div>
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
     ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}
     <div class="tot"><span>Total</span><b>${usd(o.total_usd)}<small>${bs(o.total_usd, Number(o.rate_bs) || rate)}</small></b></div>
-    <div class="ln">Paga con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
+    <div class="ln">A pagar con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
     <div class="acts">
       ${next ? `<button class="btn main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
+      ${o.receipt_path ? `<button class="btn ghost" data-rc="${esc(o.receipt_path)}">🧾 Ver comprobante de pago</button>` : ''}
       ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}
-      <div class="acts2"><button class="btn ghost" data-inv="${o.id}">Enviar factura</button><button class="btn ghost" data-print="${o.id}">Imprimir</button></div>
+      <div class="acts2"><button class="btn ghost" data-pc="${o.id}" ${noCom ? 'disabled' : ''}>🖨 Comanda</button>
+        <button class="btn ghost" data-pr="${o.id}" ${noPay ? 'disabled' : ''}>🖨 Recibo</button>
+        <button class="btn ghost" data-inv="${o.id}" ${noPay ? 'disabled' : ''}>📤 Factura</button></div>
+      ${noCom || noPay ? `<div class="hint">${noCom ? 'La comanda se activa al aceptar el pedido. ' : ''}${noPay ? 'El recibo y la factura se activan al confirmar el pago.' : ''}</div>` : ''}
       ${o.status !== 'entregado' ? `<button class="lnk" data-id="${o.id}" data-st="cancelado">Cancelar pedido</button>` : ''}
     </div></article>`;
 }
 
 async function setStatus(id, status) {
   if (status === 'cancelado' && !confirm('¿Cancelar este pedido?')) return;
-  await run(sb.from('orders').update({ status }).eq('id', id));
+  const o = orders.find(x => x.id === id), now = new Date().toISOString();
+  const patch = status === 'pay' ? { paid: true, paid_at: now } : { status };
+  const cobra = status === 'pay' || (status === 'entregado' && !o.paid);
+  if (cobra) Object.assign(patch, { paid: true, paid_at: now });
+  await run(sb.from('orders').update(patch).eq('id', id));
   await loadOrders();
-  toast(status === 'cancelado' ? 'Pedido cancelado' : `Movido a "${COLS.find(c => c[0] === status)[1]}"`);
+  toast(status === 'pay' ? 'Pago confirmado' : status === 'cancelado' ? 'Pedido cancelado' : `Movido a "${COLS.find(c => c[0] === status)[1]}"`);
+  const n = orders.find(x => x.id === id), prn = printCfg();
+  if (n && status === 'preparando' && prn.autoComanda) printTicket(n, 'comanda');
+  if (n && cobra && prn.autoRecibo) printTicket(n, 'recibo');
 }
 
 // ---------- Factura en imagen ----------
@@ -372,7 +436,7 @@ async function sendInvoice(id) {
 }
 
 // ---------- Ventas ----------
-let sp = 'hoy', scrit = 'entregado', ssub = 'resumen', ssort = 'qty', sfrom = '', sto = '';
+let sp = 'hoy', scrit = 'pagado', ssub = 'resumen', ssort = 'qty', sfrom = '', sto = '';
 const DAY = 864e5, dstart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 
 function salesRange() {
@@ -385,10 +449,12 @@ function salesRange() {
   return [a, new Date(+(b < a ? a : b) + DAY)];
 }
 
-async function fetchOrders(from, to, statuses) {
+async function fetchOrders(from, to, statuses, paidOnly) {
   let all = [];
   for (let start = 0; ; start += 1000) {
-    const page = await run(sb.from('orders').select('*').gte('created_at', from).lt('created_at', to).in('status', statuses).order('created_at').range(start, start + 999));
+    let q = sb.from('orders').select('*').gte('created_at', from).lt('created_at', to).in('status', statuses);
+    if (paidOnly) q = q.eq('paid', true);
+    const page = await run(q.order('created_at').range(start, start + 999));
     all = all.concat(page);
     if (page.length < 1000) return all;
   }
@@ -397,14 +463,14 @@ async function fetchOrders(from, to, statuses) {
 async function loadSales() {
   const [a, b] = salesRange();
   const rows = await fetchOrders(a.toISOString(), b.toISOString(),
-    scrit === 'entregado' ? ['entregado'] : ['nuevo', 'preparando', 'listo', 'en_camino', 'entregado']);
+    scrit === 'entregado' ? ['entregado'] : ['nuevo', 'preparando', 'listo', 'en_camino', 'entregado'], scrit === 'pagado');
   const chip = (attr, key, cur, label) => `<button class="schip ${cur === key ? 'on' : ''}" ${attr}="${key}">${label}</button>`;
   $('#sales').innerHTML = `
     <div class="chips" style="padding-bottom:4px">${chip('data-ss', 'resumen', ssub, 'Resumen')}${chip('data-ss', 'top', ssub, 'Más vendidos')}</div>
     <div class="chips" style="padding-top:8px">${[['hoy', 'Hoy'], ['ayer', 'Ayer'], ['7d', '7 días'], ['mes', 'Este mes'], ['rango', 'Fechas']].map(([k, l]) => chip('data-sp', k, sp, l)).join('')}</div>
     ${sp === 'rango' ? `<div class="inline" style="margin:0 0 12px"><div class="f"><small style="color:var(--muted)">Desde</small><input type="date" id="sf" value="${sfrom}"></div>
       <div class="f"><small style="color:var(--muted)">Hasta</small><input type="date" id="sto" value="${sto}"></div></div>` : ''}
-    <div class="chips" style="padding-top:0"><span style="align-self:center;font-size:13px;color:var(--muted)">Contar:</span>${chip('data-sc', 'entregado', scrit, 'Solo entregados')}${chip('data-sc', 'todos', scrit, 'Todos (sin cancelados)')}</div>
+    <div class="chips" style="padding-top:0"><span style="align-self:center;font-size:13px;color:var(--muted)">Contar:</span>${chip('data-sc', 'pagado', scrit, 'Pagados')}${chip('data-sc', 'entregado', scrit, 'Entregados')}${chip('data-sc', 'todos', scrit, 'Todos (sin cancelados)')}</div>
     ${ssub === 'resumen' ? salesSummary(rows) : topProducts(rows)}`;
   document.querySelectorAll('[data-ss]').forEach(x => x.onclick = () => { ssub = x.dataset.ss; loadSales(); });
   document.querySelectorAll('[data-sp]').forEach(x => x.onclick = () => { sp = x.dataset.sp; loadSales(); });
@@ -425,6 +491,8 @@ function salesSummary(rows) {
     d.n++; d.usd += Number(o.total_usd); d.bs += bsOf(o);
   });
   const delivery = rows.filter(o => o.delivery_type === 'delivery').length;
+  const dk = Object.keys(byD).sort().slice(-14), mx = Math.max(...dk.map(k => byD[k].usd), 1);
+  const chart = dk.length > 1 ? `<div class="chart">${dk.map(k => `<div class="cb"><i style="height:${Math.max(4, byD[k].usd / mx * 100)}%"></i><small>${new Date(k + 'T12:00:00').getDate()}</small></div>`).join('')}</div>` : '';
   return `<div class="kpis">
     <div class="kpi wide"><small>Total vendido: lo que deberías tener</small><b>${usd(totUsd)}</b><small style="margin-top:6px">En bolívares: <b style="display:inline;font-size:18px">Bs ${fmt(totBs)}</b></small></div>
     <div class="kpi"><small>Pedidos</small><b>${rows.length}</b></div>
@@ -436,6 +504,7 @@ function salesSummary(rows) {
     ${rows.length ? `<table class="dtbl"><tr><th>Método</th><th class="r">Pedidos</th><th class="r">Monto</th></tr>
     ${Object.values(byM).map(e => `<tr><td>${esc(e.name)}</td><td class="r">${e.n}</td><td class="r"><b>${money(e.amt, e.cur)}</b><br><small style="color:var(--ink-muted)">≈ ${usd(e.usd)}</small></td></tr>`).join('')}</table>` : '<p class="empty" style="color:var(--ink-muted);padding:20px 0">No hay ventas en este período</p>'}</div>
   ${rows.length ? `<div class="card" style="margin-top:14px"><b>Por día</b>
+    ${chart}
     <table class="dtbl"><tr><th>Fecha</th><th class="r">Pedidos</th><th class="r">Total</th></tr>
     ${Object.keys(byD).sort().reverse().map(k => `<tr><td>${dayLabel(k)}</td><td class="r">${byD[k].n}</td><td class="r"><b>${usd(byD[k].usd)}</b><br><small style="color:var(--ink-muted)">Bs ${fmt(byD[k].bs)}</small></td></tr>`).join('')}</table></div>` : ''}`;
 }
@@ -450,26 +519,141 @@ function topProducts(rows) {
       <div class="vl">${e.qty} uds<small>${usd(e.usd)}</small></div></div>`).join('') : '<p class="empty" style="color:var(--ink-muted);padding:24px 0">Aún no hay ventas en este período</p>'}</div>`;
 }
 
-function printOrder(id) {
-  const o = orders.find(x => x.id === id), m = methods.find(x => x.id === o.payment_method_id);
-  $('#ticket').innerHTML = `
-    <div style="text-align:center"><b>${esc(cfg.negocio)}</b><br>PEDIDO #${o.number}<br>${new Date(o.created_at).toLocaleString('es-VE')}</div><hr>
-    ${esc(o.customer_name)} · ${esc(o.phone)}<br>${o.delivery_type === 'delivery' ? esc(o.address) : 'RETIRO EN LOCAL'}<hr>
-    ${o.items.map(i => `<b>${i.qty}x ${esc(i.name)}</b> ${usd(i.unit_usd * i.qty)}<br>${i.options.length ? '&nbsp;&nbsp;' + esc(i.options.join(', ')) + '<br>' : ''}${i.note ? '&nbsp;&nbsp;*' + esc(i.note) + '<br>' : ''}`).join('')}<hr>
-    ${o.notes ? 'Nota: ' + esc(o.notes) + '<hr>' : ''}
-    <b>TOTAL ${usd(o.total_usd)}</b><br>${bs(o.total_usd, rate)}<br>Pago: ${esc(m?.name)}${o.payment_ref ? ' Ref ' + esc(o.payment_ref) : ''}`;
-  window.print();
+// ---------- Impresión en la impresora térmica de 58 mm ----------
+// Cada ticket se dibuja como imagen (así salen bien las tildes y el logo) y se envía a la impresora
+const PRN_KEY = 'prn_cfg', TW = 384;   // 58 mm = 384 puntos
+const printCfg = () => ({
+  mode: window.Capacitor?.isNativePlatform?.() ? 'rawbt' : 'serial' in navigator ? 'directo' : 'navegador',
+  baud: 115200, autoComanda: false, autoRecibo: false, ...JSON.parse(localStorage.getItem(PRN_KEY) || '{}')
+});
+const savePrn = patch => localStorage.setItem(PRN_KEY, JSON.stringify({ ...printCfg(), ...patch }));
+
+async function ticketCanvas(o, kind) {
+  const m = methods.find(x => x.id === o.payment_method_id), logo = kind === 'recibo' ? await loadImg('../shared/logo.png') : null;
+  const pcur = o.pay_currency || m?.currency || 'USD', bsRate = Number(o.rate_bs) || rate;
+  const F = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const draw = c => {
+    let y = 0;
+    const font = (size, weight) => { c.font = `${weight} ${size}px ${F}`; };
+    const t = (s, x, yy, size, weight, align = 'left', color = '#000') => { font(size, weight); c.fillStyle = color; c.textAlign = align; c.fillText(s, x, yy); };
+    const wrap = (s, w, size, weight) => {
+      font(size, weight);
+      const out = []; let line = '';
+      for (const word of String(s).split(' ')) {
+        const test = line ? line + ' ' + word : word;
+        if (c.measureText(test).width > w && line) { out.push(line); line = word; } else line = test;
+      }
+      out.push(line); return out;
+    };
+    const dash = () => { y += 4; c.fillStyle = '#000'; for (let x = 0; x < TW; x += 10) c.fillRect(x, y, 6, 2); y += 16; };
+    const row = (left, right, size, weight, lineH) => {   // texto a la izquierda y monto a la derecha
+      font(size, weight); const rw = right ? c.measureText(right).width + 10 : 0;
+      wrap(left, TW - rw, size, weight).forEach((l, k) => { t(l, 0, y + size + k * lineH, size, weight); if (k === 0 && right) t(right, TW, y + size, size, weight, 'right'); y += lineH; });
+    };
+    c.fillStyle = '#fff'; c.fillRect(0, 0, TW, 6000);
+    y = 6;
+    if (kind === 'comanda') {
+      c.fillStyle = '#000'; c.fillRect(0, y, TW, 54); t('COMANDA #' + o.number, TW / 2, y + 40, 34, 800, 'center', '#fff'); y += 66;
+      t(o.delivery_type === 'delivery' ? 'DELIVERY' : 'RETIRO EN LOCAL', TW / 2, y + 26, 28, 800, 'center'); y += 38;
+      t(new Date(o.created_at).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }), TW / 2, y + 18, 20, 500, 'center'); y += 30;
+      dash();
+      for (const i of o.items) {
+        t(i.qty + 'x', 0, y + 28, 30, 800);
+        const lines = wrap(i.name, TW - 62, 26, 800);
+        lines.forEach((l, k) => t(l, 62, y + 28 + k * 30, 26, 800)); y += lines.length * 30 + 4;
+        if (i.options.length) for (const l of wrap(i.options.join(', '), TW - 62, 21, 500)) { t(l, 62, y + 18, 21, 500); y += 24; }
+        if (i.note) for (const l of wrap('** ' + i.note + ' **', TW - 62, 21, 800)) { t(l, 62, y + 18, 21, 800); y += 24; }
+        y += 8;
+      }
+      if (o.notes) { dash(); for (const l of wrap('NOTA: ' + o.notes, TW, 23, 800)) { t(l, 0, y + 20, 23, 800); y += 28; } }
+      dash();
+      t(o.customer_name, 0, y + 22, 22, 700); y += 28; t(o.phone, 0, y + 20, 20, 500); y += 26;
+      if (o.delivery_type === 'delivery') for (const l of wrap(o.address, TW, 22, 700)) { t(l, 0, y + 22, 22, 700); y += 28; }
+      return y + 40;
+    }
+    if (logo) { c.drawImage(logo, (TW - 100) / 2, y, 100, 100); y += 108; }
+    t(cfg.negocio || '', TW / 2, y + 28, 30, 800, 'center'); y += 38;
+    if (cfg.slogan) { t(cfg.slogan, TW / 2, y + 16, 18, 500, 'center'); y += 24; }
+    dash();
+    t('Pedido #' + o.number, 0, y + 28, 28, 800); y += 36;
+    t(new Date(o.created_at).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }), 0, y + 18, 19, 500); y += 26;
+    t(o.customer_name + ' · ' + o.phone, 0, y + 18, 19, 500); y += 26;
+    for (const l of wrap(o.delivery_type === 'delivery' ? 'Delivery: ' + o.address : 'Retiro en el local', TW, 19, 500)) { t(l, 0, y + 18, 19, 500); y += 24; }
+    dash();
+    for (const i of o.items) {
+      row(i.qty + 'x ' + i.name, usd(i.unit_usd * i.qty), 22, 700, 26);
+      if (i.options.length) for (const l of wrap(i.options.join(', '), TW - 20, 18, 400)) { t(l, 20, y + 16, 18, 400); y += 21; }
+      y += 6;
+    }
+    dash();
+    t('TOTAL', 0, y + 28, 24, 800); t(usd(o.total_usd), TW, y + 30, 32, 800, 'right'); y += 42;
+    t(bs(o.total_usd, bsRate), TW, y + 20, 22, 700, 'right'); y += 26;
+    t('Tasa: Bs ' + fmt(bsRate) + ' por USD', TW, y + 16, 16, 400, 'right'); y += 24;
+    dash();
+    t('Pago: ' + (m?.name || ''), 0, y + 20, 20, 700); y += 26;
+    t('Monto: ' + (o.pay_amount != null ? money(o.pay_amount, pcur) : payAmt(o.total_usd, pcur, cfg)), 0, y + 20, 20, 700); y += 26;
+    if (o.payment_ref) { t('Ref: ' + o.payment_ref, 0, y + 20, 20, 500); y += 26; }
+    dash();
+    t('¡Gracias por tu compra!', TW / 2, y + 26, 24, 800, 'center'); y += 34;
+    if (cfg.whatsapp) { t('WhatsApp +' + cfg.whatsapp, TW / 2, y + 18, 18, 500, 'center'); y += 24; }
+    t('Documento no fiscal', TW / 2, y + 16, 15, 400, 'center'); y += 24;
+    return y + 40;
+  };
+  const H = draw(document.createElement('canvas').getContext('2d')), cv = document.createElement('canvas');
+  cv.width = TW; cv.height = H; draw(cv.getContext('2d'));
+  return cv;
+}
+
+// Convierte el ticket en comandas ESC/POS (imagen en blanco y negro) para la impresora
+function escpos(cv) {
+  const w = cv.width, h = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, h).data, rb = w / 8, out = [0x1b, 0x40];
+  for (let y0 = 0; y0 < h; y0 += 255) {
+    const rows = Math.min(255, h - y0);
+    out.push(0x1d, 0x76, 0x30, 0, rb, 0, rows, 0);
+    for (let y = y0; y < y0 + rows; y++) for (let bx = 0; bx < rb; bx++) {
+      let b = 0;
+      for (let k = 0; k < 8; k++) { const i = (y * w + bx * 8 + k) * 4; if (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114 < 150) b |= 0x80 >> k; }
+      out.push(b);
+    }
+  }
+  out.push(0x1b, 0x64, 4);
+  return new Uint8Array(out);
+}
+
+let serialPort;
+async function serialOpen(ask) {
+  if (!('serial' in navigator)) throw new Error('Para imprimir directo usa Chrome o Edge en la PC');
+  serialPort ??= (await navigator.serial.getPorts())[0] || (ask ? await navigator.serial.requestPort() : null);
+  if (!serialPort) throw new Error('Primero conecta la impresora en Ajustes → Impresora');
+  if (!serialPort.writable) await serialPort.open({ baudRate: +printCfg().baud });
+  return serialPort;
+}
+async function sendSerial(bytes) {
+  const w = (await serialOpen(true)).writable.getWriter();
+  try { for (let i = 0; i < bytes.length; i += 512) { await w.write(bytes.slice(i, i + 512)); await new Promise(r => setTimeout(r, 20)); } }
+  finally { w.releaseLock(); }
+}
+function sendRawbt(bytes) {
+  let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  const d = btoa(s);
+  location.href = window.Capacitor?.isNativePlatform?.() ? 'rawbt:base64,' + d : 'intent:base64,' + d + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+}
+async function printTicket(o, kind) {
+  try {
+    const cv = await ticketCanvas(o, kind), mode = printCfg().mode;
+    if (mode === 'navegador') { $('#timg').src = cv.toDataURL('image/png'); await $('#timg').decode(); return window.print(); }
+    if (mode === 'rawbt') return sendRawbt(escpos(cv));
+    await sendSerial(escpos(cv));
+  } catch (e) { toast(e.message || 'No se pudo imprimir'); }
+}
+
+async function showReceipt(path) {
+  const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(path, 3600);
+  if (error) return toast('No se pudo abrir el comprobante');
+  $('#lbi').src = data.signedUrl; $('#lbw').classList.remove('z'); $('#lb').classList.add('open');
 }
 
 // ---------- Menú ----------
-// Reduce la foto a un máximo de px de lado antes de subirla: grande (1600) para ampliar y miniatura (480) para la lista
-async function resizeImage(file, max, quality) {
-  const img = await createImageBitmap(file), k = Math.min(1, max / Math.max(img.width, img.height));
-  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return new Promise(r => c.toBlob(r, 'image/jpeg', quality));
-}
-
 // Guarda la foto del producto y borra la anterior del almacenamiento
 async function setImage(id, url) {
   const [old] = await run(sb.from('products').select('image_url').eq('id', id));
@@ -618,11 +802,40 @@ async function loadPromos() {
 
 // ---------- Ajustes ----------
 let sview = 'negocio', hoursData = [];
-const SG = [['negocio', 'Negocio'], ['apariencia', 'Apariencia'], ['pagos', 'Tasas y pagos'], ['horario', 'Horario'], ['cuenta', 'Cuenta']];
+const SG = [['negocio', 'Negocio'], ['apariencia', 'Apariencia'], ['pagos', 'Tasas y pagos'], ['impresora', 'Impresora'], ['horario', 'Horario'], ['cuenta', 'Cuenta']];
 
 function updateHeader() {
   $('#tn').textContent = cfg.negocio;
-  $('#rt').textContent = `Bs ${fmt(cfg.tasa_bs || 1)} · USDT ${fmt(cfg.tasa_usdt || 1)}`;
+  const m = cfg.tasa_modo || 'bcv';
+  $('#rt').textContent = cfg.tasa_bcv && cfg.tasa_usdt_bs
+    ? `${m === 'bcv' ? '★ ' : ''}BCV ${fmt(cfg.tasa_bcv)} · ${m === 'usdt' ? '★ ' : ''}USDT ${fmt(cfg.tasa_usdt_bs)}${m === 'manual' ? ' · Manual ' + fmt(cfg.tasa_bs) : ''}`
+    : `Bs ${fmt(cfg.tasa_bs || 1)}`;
+}
+
+// ---------- Tasas BCV y USDT ----------
+// Precios tomados de DolarApi Venezuela: "oficial" es el BCV y "paralelo" es el dólar paralelo, referencia del USDT
+async function fetchRates() {
+  const get = async f => {
+    const r = await fetch('https://ve.dolarapi.com/v1/dolares/' + f);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return Math.round(Number(j.promedio ?? j.venta) * 100) / 100;
+  };
+  const [bcv, usdt] = await Promise.all([get('oficial'), get('paralelo')]);
+  if (!(bcv > 0) || !(usdt > 0)) throw new Error('Respuesta inválida');
+  return { bcv, usdt };
+}
+
+async function refreshRates(quiet) {
+  try {
+    cfg = await loadSettings();
+    const modo = cfg.tasa_modo || 'bcv', { bcv, usdt } = await fetchRates();
+    const rows = [{ key: 'tasa_bcv', value: String(bcv) }, { key: 'tasa_usdt_bs', value: String(usdt) }, { key: 'tasas_fecha', value: new Date().toISOString() }];
+    if (modo !== 'manual') rows.push({ key: 'tasa_bs', value: String(modo === 'usdt' ? usdt : bcv) });
+    await run(sb.from('settings').upsert(rows));
+    cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; updateHeader();
+    if (!quiet) toast('Tasas actualizadas');
+  } catch { if (!quiet) toast('No se pudo consultar las tasas. Revisa tu internet o usa el modo Manual.'); }
 }
 
 async function loadSettingsTab() {
@@ -633,7 +846,7 @@ async function loadSettingsTab() {
   ]);
   $('#settings').innerHTML = `<div class="chips">${SG.map(([k, l]) => `<button class="schip ${sview === k ? 'on' : ''}" data-sg="${k}">${l}</button>`).join('')}</div><div id="sg"></div>`;
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sview = b.dataset.sg; loadSettingsTab(); });
-  ({ negocio: gNegocio, apariencia: gApariencia, pagos: gPagos, horario: gHorario, cuenta: gCuenta })[sview]();
+  ({ negocio: gNegocio, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, cuenta: gCuenta })[sview]();
 }
 
 function gNegocio() {
@@ -683,18 +896,22 @@ function gApariencia() {
 
 function gPagos() {
   const curSel = (cur, attr) => `<select ${attr}>${['USD', 'Bs', 'USDT'].map(c => `<option ${c.toLowerCase() === String(cur).toLowerCase() ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
-  $('#sg').innerHTML = `<div class="card"><b>Tasas del día</b>
-      <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Los clientes no ven estas tasas: solo ven los montos ya calculados en bolívares y USDT.</p>
-      <label>Bolívares (Bs) por 1 USD</label><input id="tb" type="number" step="0.01" min="0" value="${esc(cfg.tasa_bs)}">
-      <label>USDT por 1 USD</label><input id="tu" type="number" step="0.0001" min="0" value="${esc(cfg.tasa_usdt)}">
-      <button class="btn" style="margin-top:16px" id="saveR">Guardar tasas</button></div>
+  $('#sg').innerHTML = `<div class="card"><b>Tasa de referencia en bolívares</b>
+      <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Los clientes no ven la tasa: solo ven los montos ya calculados. Elige qué precio usar como referencia.</p>
+      <div class="kpis" style="margin:14px 0 8px"><div class="kpi"><small>Dólar BCV</small><b>Bs ${fmt(cfg.tasa_bcv || 0)}</b></div><div class="kpi"><small>USDT (paralelo)</small><b>Bs ${fmt(cfg.tasa_usdt_bs || 0)}</b></div></div>
+      <p style="font-size:12px;color:var(--ink-muted)">Última actualización: ${cfg.tasas_fecha ? new Date(cfg.tasas_fecha).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'}. Se actualiza sola cada 30 minutos mientras este panel esté abierto.</p>
+      <label>Usar como referencia</label>
+      <div class="chips" style="padding:4px 0">${[['bcv', 'BCV'], ['usdt', 'USDT'], ['manual', 'Manual']].map(([k, l]) => `<button class="schip ${(cfg.tasa_modo || 'bcv') === k ? 'on' : ''}" data-modo="${k}">${l}</button>`).join('')}</div>
+      <label>Tasa en uso (Bs por 1 USD)</label><input id="tb" type="number" step="0.01" min="0" value="${esc(cfg.tasa_bs)}" ${(cfg.tasa_modo || 'bcv') === 'manual' ? '' : 'disabled'}>
+      <div class="inline"><button class="btn ghost" id="refR">Actualizar ahora</button>${(cfg.tasa_modo || 'bcv') === 'manual' ? '<button class="btn" id="saveR">Guardar tasa manual</button>' : ''}</div></div>
     <h3 style="margin:22px 0 4px;font-size:18px">Métodos de pago</h3>
     <p style="font-size:13px;margin-bottom:10px;color:var(--muted)">Activa, edita o borra los métodos. Los datos para pagar (pago móvil, banco, billetera) los ve el cliente al hacer su pedido.</p>
     ${methods.map(m => `<div class="mcard">
       <div class="inline" style="margin-top:0;align-items:center"><input data-mf="name" data-id="${m.id}" value="${esc(m.name)}" style="font-weight:700;font-size:16px">
         <div class="f" style="text-align:center"><small>Activo</small><input class="tgl" type="checkbox" data-mf="active" data-id="${m.id}" ${m.active ? 'checked' : ''}></div></div>
       <div class="inline" style="align-items:end"><div class="f" style="flex:1"><small>Moneda</small>${curSel(m.currency, `data-mf="currency" data-id="${m.id}"`)}</div>
-        <div class="f" style="text-align:center"><small>Pide referencia</small><input class="tgl" type="checkbox" data-mf="requires_reference" data-id="${m.id}" ${m.requires_reference ? 'checked' : ''}></div></div>
+        <div class="f" style="text-align:center"><small>Pide referencia</small><input class="tgl" type="checkbox" data-mf="requires_reference" data-id="${m.id}" ${m.requires_reference ? 'checked' : ''}></div>
+        <div class="f" style="text-align:center"><small>Pide comprobante</small><input class="tgl" type="checkbox" data-mf="requires_receipt" data-id="${m.id}" ${m.requires_receipt ? 'checked' : ''}></div></div>
       <label>Datos para pagar (los ve el cliente)</label>
       <textarea data-mf="details" data-id="${m.id}" rows="3" placeholder="Ej: Banco 0102 · Teléfono 0424-0000000 · Cédula V-00.000.000">${esc(m.details)}</textarea>
       <button class="btn danger small" data-delpm="${m.id}" style="margin-top:10px">Borrar método</button></div>`).join('')}
@@ -703,17 +920,25 @@ function gPagos() {
       <label>Moneda</label>${curSel('USD', 'id="pc"')}
       <label>Datos para pagar</label><textarea id="pd" rows="3"></textarea>
       <label style="display:flex;gap:10px;align-items:center"><input id="pr" type="checkbox" class="tgl">Pide referencia</label>
+      <label style="display:flex;gap:10px;align-items:center"><input id="prc" type="checkbox" class="tgl">Pide comprobante (foto del pago)</label>
       <button class="btn" style="margin:12px 0" id="addPm">Agregar</button></details>`;
-  $('#saveR').onclick = async () => {
-    const b = +$('#tb').value, u = +$('#tu').value;
-    if (!(b > 0) || !(u > 0)) return toast('Las tasas deben ser mayores que cero');
-    await run(sb.from('settings').upsert([{ key: 'tasa_bs', value: String(b) }, { key: 'tasa_usdt', value: String(u) }]));
-    toast('Tasas guardadas'); loadSettingsTab();
+  document.querySelectorAll('[data-modo]').forEach(b => b.onclick = async () => {
+    const m = b.dataset.modo, v = m === 'bcv' ? cfg.tasa_bcv : m === 'usdt' ? cfg.tasa_usdt_bs : '';
+    await run(sb.from('settings').upsert([{ key: 'tasa_modo', value: m }, ...(v ? [{ key: 'tasa_bs', value: v }] : [])]));
+    if (m !== 'manual' && !v) await refreshRates();
+    toast('Referencia: ' + b.textContent); loadSettingsTab();
+  });
+  $('#refR').onclick = async () => { await refreshRates(); loadSettingsTab(); };
+  if ($('#saveR')) $('#saveR').onclick = async () => {
+    const b = +$('#tb').value;
+    if (!(b > 0)) return toast('La tasa debe ser mayor que cero');
+    await run(sb.from('settings').upsert([{ key: 'tasa_bs', value: String(b) }]));
+    toast('Tasa guardada'); loadSettingsTab();
   };
   document.querySelectorAll('[data-mf]').forEach(i => i.onchange = async () => {
     const f = i.dataset.mf, t = i.value.trim();
     if (f === 'name' && !t) { toast('El nombre no puede quedar vacío'); return loadSettingsTab(); }
-    const v = f === 'active' || f === 'requires_reference' ? i.checked : f === 'details' ? (t || null) : t;
+    const v = f === 'active' || f === 'requires_reference' || f === 'requires_receipt' ? i.checked : f === 'details' ? (t || null) : t;
     await run(sb.from('payment_methods').update({ [f]: v }).eq('id', i.dataset.id)); toast('Guardado');
   });
   document.querySelectorAll('[data-delpm]').forEach(b => b.onclick = async () => {
@@ -724,9 +949,45 @@ function gPagos() {
   });
   $('#addPm').onclick = async () => {
     const name = $('#pn').value.trim(); if (!name) return toast('Escribe el nombre del método');
-    await run(sb.from('payment_methods').insert({ name, currency: $('#pc').value, details: $('#pd').value.trim() || null, requires_reference: $('#pr').checked }));
+    await run(sb.from('payment_methods').insert({ name, currency: $('#pc').value, details: $('#pd').value.trim() || null, requires_reference: $('#pr').checked, requires_receipt: $('#prc').checked }));
     loadSettingsTab();
   };
+}
+
+function gImpresora() {
+  const p = printCfg(), opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
+  $('#sg').innerHTML = `<div class="card"><b>Impresora térmica de 58 mm</b>
+      <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">Estos ajustes son de este aparato (la tablet o la PC), no de todo el negocio.</p>
+      <label>Cómo imprimir en este aparato</label>
+      <select id="pmode">${opt('rawbt', 'Tablet o teléfono Android: app RawBT (Bluetooth)', p.mode)}${opt('directo', 'PC: directo por Bluetooth o USB (Chrome o Edge)', p.mode)}${opt('navegador', 'Cuadro de impresión de Windows o del navegador', p.mode)}</select>
+      <div id="dirBox"><label>Velocidad del puerto (déjala así si no sabes)</label>
+        <select id="pbaud">${[9600, 19200, 38400, 57600, 115200].map(b => opt(b, b, +p.baud)).join('')}</select>
+        <button class="btn ghost" style="margin-top:12px" id="pconn">Conectar impresora</button></div>
+      <button class="btn" style="margin-top:14px" id="ptest">Imprimir prueba</button></div>
+    <div class="card" style="margin-top:14px"><b>Impresión automática</b>
+      <label style="display:flex;gap:12px;align-items:center;margin:14px 0 0"><input class="tgl" id="pac" type="checkbox" ${p.autoComanda ? 'checked' : ''}>Imprimir la comanda al aceptar el pedido</label>
+      <label style="display:flex;gap:12px;align-items:center;margin:14px 0 0"><input class="tgl" id="par" type="checkbox" ${p.autoRecibo ? 'checked' : ''}>Imprimir el recibo al confirmar el pago</label>
+      <p style="font-size:12px;color:var(--ink-muted);margin-top:12px">La comanda (para la cocina) solo se activa cuando el pedido está aceptado; en pagos con comprobante, primero confirmas el pago. El recibo se activa al confirmar el pago.</p></div>
+    <div class="card" style="margin-top:14px"><b>Cómo conectar tu FREMORT FRM-58C</b>
+      <ol style="margin:10px 0 0 18px;line-height:1.55;font-size:14px">
+        <li>Coloca el rollo de papel térmico de 58 mm y enciende la impresora. Para una página de prueba: apágala, mantén pulsado Feed y enciéndela.</li>
+        <li><b>Tablet Android:</b> instala la app gratis <b>RawBT</b> desde Play Store, empareja la impresora en los ajustes de Bluetooth del equipo (aparece como POS-58C; el código suele ser 0000 o 1234), abre RawBT, elige esa impresora y el ancho 58 mm. Aquí elige "app RawBT" y pulsa Imprimir prueba.</li>
+        <li><b>PC con Windows:</b> empareja la impresora en Configuración → Bluetooth y dispositivos. Aquí elige "directo", pulsa Conectar impresora y selecciona el puerto Bluetooth (COM) de la lista. Pulsa Imprimir prueba.</li>
+        <li>Si prefieres el cable USB en la PC, instala el controlador del fabricante y elige "Cuadro de impresión".</li></ol></div>`;
+  const sync = () => { $('#dirBox').hidden = $('#pmode').value !== 'directo'; };
+  sync();
+  $('#pmode').onchange = () => { savePrn({ mode: $('#pmode').value }); sync(); };
+  $('#pbaud').onchange = () => savePrn({ baud: +$('#pbaud').value });
+  $('#pac').onchange = () => savePrn({ autoComanda: $('#pac').checked });
+  $('#par').onchange = () => savePrn({ autoRecibo: $('#par').checked });
+  $('#pconn').onclick = async () => {
+    try { serialPort = null; await serialOpen(true); toast('Impresora conectada'); } catch (e) { toast(e.message || 'No se pudo conectar'); }
+  };
+  $('#ptest').onclick = () => printTicket({
+    id: 'prueba', number: 0, customer_name: 'Cliente de prueba', phone: '+58 000 0000000', delivery_type: 'delivery', address: 'Dirección de prueba',
+    notes: 'Esto es una prueba', items: [{ qty: 2, name: 'Hamburguesa Carne', options: ['Extra queso'], unit_usd: 7.5, note: 'sin cebolla' }, { qty: 1, name: 'Refresco 1.5L', options: [], unit_usd: 2 }],
+    total_usd: 17, payment_method_id: null, rate_bs: rate, created_at: new Date().toISOString()
+  }, 'recibo');
 }
 
 function gHorario() {
@@ -762,6 +1023,7 @@ async function gCuenta() {
     $('#np1').value = $('#np2').value = ''; toast('Contraseña actualizada');
   };
 }
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
 </script>
 </body>
 </html>

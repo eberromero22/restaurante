@@ -31,7 +31,9 @@ create table payment_methods (
   name text not null,
   currency text not null,
   requires_reference boolean not null default false,
-  active boolean not null default true
+  active boolean not null default true,
+  details text,                                 -- datos para pagar (banco, teléfono, cédula...), los ve el cliente
+  requires_receipt boolean not null default false  -- el cliente debe adjuntar el comprobante de pago
 );
 
 create table settings (key text primary key, value text not null);
@@ -63,6 +65,12 @@ create table orders (
   total_usd numeric(10,2) not null,
   payment_method_id bigint references payment_methods,
   payment_ref text,
+  rate_bs numeric,                              -- tasa Bs por USD al momento del pedido
+  pay_currency text,                            -- moneda en que paga el cliente (USD, Bs, USDT)
+  pay_amount numeric,                           -- monto que debe pagar en esa moneda
+  receipt_path text,                            -- comprobante de pago subido por el cliente (carpeta privada)
+  paid boolean not null default false,          -- pago confirmado por el dueño
+  paid_at timestamptz,
   status text not null default 'nuevo'
     check (status in ('nuevo','preparando','listo','en_camino','entregado','cancelado')),
   created_at timestamptz not null default now()
@@ -73,11 +81,12 @@ insert into settings values
   ('tasa_bs','1'),('negocio','Al Toque'),('whatsapp','584245854798'),('slogan',''),('tz','America/Caracas'),
   ('cat_bg','#017127'),('cat_accent','#f0ff24'),('cat_ink','#0b570d'),
   ('pan_bg','#017127'),('pan_accent','#f0ff24'),('pan_ink','#0b570d'),
-  ('cat_theme','altoque'),('cat_deco','');
+  ('cat_theme','altoque'),('cat_deco',''),
+  ('tasa_modo','bcv'),('tasa_bcv',''),('tasa_usdt_bs',''),('tasas_fecha','');
 insert into business_hours (day, enabled) select d, d <> 2 from generate_series(0,6) d;   -- martes cerrado
-insert into payment_methods (name, currency, requires_reference) values
-  ('Efectivo USD','USD',false), ('Efectivo Bs','Bs',false),
-  ('Pago móvil','Bs',true), ('USDT','USDT',true);
+insert into payment_methods (name, currency, requires_reference, requires_receipt) values
+  ('Efectivo USD','USD',false,false), ('Efectivo Bs','Bs',false,false),
+  ('Pago móvil','Bs',true,true), ('USDT','USDT',true,true);
 
 -- Seguridad
 alter table categories      enable row level security;
@@ -121,19 +130,20 @@ $$;
 -- Crear pedido (el servidor calcula precios y descuenta stock)
 create function create_order(
   p_name text, p_phone text, p_type text, p_address text, p_notes text,
-  p_items jsonb, p_method bigint, p_ref text
+  p_items jsonb, p_method bigint, p_ref text, p_receipt text default null
 ) returns uuid language plpgsql security definer set search_path = public as $$
 declare
   it jsonb; prod products; opt product_options;
   line jsonb := '[]'; unit numeric; total numeric := 0; qty int;
-  names text[]; oid uuid; req boolean; st record;
+  names text[]; oid uuid; req boolean; rcpt boolean; mcur text; v_bs numeric; v_rate numeric; st record;
 begin
   if jsonb_array_length(p_items) = 0 then raise exception 'Pedido vacío'; end if;
   select * into st from store_state();
   if not st.is_open then raise exception 'Estamos cerrados en este momento'; end if;
-  select requires_reference into req from payment_methods where id = p_method and active;
+  select requires_reference, requires_receipt, currency into req, rcpt, mcur from payment_methods where id = p_method and active;
   if not found then raise exception 'Método de pago inválido'; end if;
   if req and coalesce(trim(p_ref),'') = '' then raise exception 'Falta la referencia de pago'; end if;
+  if rcpt and coalesce(p_receipt,'') = '' then raise exception 'Falta el comprobante de pago'; end if;
 
   for it in select * from jsonb_array_elements(p_items) loop
     qty := (it->>'qty')::int;
@@ -157,8 +167,13 @@ begin
     total := total + unit * qty;
   end loop;
 
-  insert into orders (customer_name, phone, delivery_type, address, notes, items, total_usd, payment_method_id, payment_ref)
-  values (trim(p_name), trim(p_phone), p_type, p_address, p_notes, line, total, p_method, p_ref)
+  v_bs := coalesce((select nullif(value,'')::numeric from settings where key = 'tasa_bs'), 1);
+  v_rate := case lower(mcur) when 'bs' then v_bs else 1 end;      -- USD y USDT se pagan 1 a 1
+
+  insert into orders (customer_name, phone, delivery_type, address, notes, items, total_usd, payment_method_id, payment_ref,
+                      rate_bs, pay_currency, pay_amount, receipt_path)
+  values (trim(p_name), trim(p_phone), p_type, p_address, p_notes, line, total, p_method, p_ref,
+          v_bs, mcur, round(total * v_rate, 2), nullif(p_receipt,''))
   returning id into oid;
   return oid;
 end $$;
@@ -173,6 +188,15 @@ $$;
 grant execute on function create_order(text,text,text,text,text,jsonb,bigint,text) to anon, authenticated;
 grant execute on function get_order(uuid) to anon, authenticated;
 grant execute on function store_state() to anon, authenticated;
+
+-- Los 6 productos más pedidos en los últimos 30 días (para "Lo más pedido" del catálogo)
+create function popular_products() returns table (product_id bigint)
+language sql stable security definer set search_path = public as $$
+  select (i->>'product_id')::bigint from orders o, jsonb_array_elements(o.items) i
+  where o.status <> 'cancelado' and o.created_at > now() - interval '30 days'
+  group by 1 order by sum((i->>'qty')::int) desc limit 6;
+$$;
+grant execute on function popular_products() to anon, authenticated;
 
 -- Al cancelar un pedido, devuelve el stock
 create function restore_stock() returns trigger language plpgsql security definer set search_path = public as $$
@@ -194,6 +218,13 @@ alter publication supabase_realtime add table orders, products, categories, prod
 
 -- Fotos de los productos: carpeta pública 'menu'; solo el dueño sube, cambia o borra
 insert into storage.buckets (id, name, public) values ('menu', 'menu', true);
+-- Comprobantes de pago: cualquier cliente puede subir uno; solo el dueño los ve
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('comprobantes', 'comprobantes', false, 5242880, array['image/jpeg','image/png','image/webp']);
+create policy "comprobantes suben"      on storage.objects for insert to anon, authenticated with check (bucket_id = 'comprobantes');
+create policy "comprobantes dueño lee"  on storage.objects for select to authenticated using (bucket_id = 'comprobantes');
+create policy "comprobantes dueño borra" on storage.objects for delete to authenticated using (bucket_id = 'comprobantes');
+
 create policy "menu lectura"     on storage.objects for select using (bucket_id = 'menu');
 create policy "menu dueño sube"  on storage.objects for insert to authenticated with check (bucket_id = 'menu');
 create policy "menu dueño edita" on storage.objects for update to authenticated using (bucket_id = 'menu');

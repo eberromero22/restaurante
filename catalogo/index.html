@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Menú</title>
 <link rel="icon" href="../shared/logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#017127">
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
-  :root { --page: #f3f4f1; --line2: #e4e7e1; --sub: var(--ink-muted); }
+  :root { --page: #f3f4f1; --line2: #e4e7e1; --sub: var(--ink-muted); --w: 760px; }
   body { background: var(--page); color: var(--ink); padding-bottom: 110px; }
-  .wrap { max-width: 760px; margin: 0 auto; }
+  .wrap { max-width: var(--w); margin: 0 auto; }
 
   /* Encabezado */
   .hero { background: var(--bg) radial-gradient(circle at 88% 0%, rgba(255, 255, 255, .22), transparent 48%); color: var(--text); padding: calc(20px + env(safe-area-inset-top)) 16px 26px; border-radius: 0 0 28px 28px; }
@@ -24,7 +26,7 @@
   .deco { margin-top: 16px; text-align: center; font-weight: 700; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, .18); border: 1px dashed rgba(128, 128, 128, .5); }
 
   /* Avisos y promos */
-  #top { max-width: 760px; margin: 16px auto 0; padding: 0 16px; }
+  #top { max-width: var(--w); margin: 16px auto 0; padding: 0 16px; }
   .banner { background: var(--danger); color: #fff; border: 2px solid #fff; border-radius: 14px; padding: 12px 16px; font-weight: 700; text-align: center; margin-bottom: 12px; }
   .promos { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 2px 16px 6px 0; margin-right: -16px; }
   .promo { flex: 0 0 82%; scroll-snap-align: start; background: var(--accent); color: var(--accent-text); border-radius: 16px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
@@ -34,14 +36,14 @@
   .promo span { display: block; font-size: 14px; margin-top: 2px; }
 
   /* Buscador y categorías */
-  .search { max-width: 760px; margin: 14px auto 0; padding: 0 16px; }
+  .search { max-width: var(--w); margin: 14px auto 0; padding: 0 16px; }
   .search input { border-radius: 99px; padding: 14px 18px 14px 46px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23777' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='9' r='6'/%3E%3Cpath d='M14 14l4 4'/%3E%3C/svg%3E") no-repeat 16px center; border: 1px solid var(--line2); }
-  #chips { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; background: var(--page); padding: 12px max(16px, calc((100% - 728px) / 2)); }
+  #chips { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; background: var(--page); padding: 12px max(16px, calc((100% - var(--w)) / 2 + 16px)); }
   .chip { flex: none; padding: 9px 16px; border-radius: 99px; background: #fff; border: 1px solid var(--line2); font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer; }
   .chip.on { background: var(--bg); border-color: var(--bg); color: var(--text); }
 
   /* Lista de productos */
-  #list { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+  #list { max-width: var(--w); margin: 0 auto; padding: 0 16px; }
   #list h2 { font-size: 22px; font-weight: 800; margin: 20px 0 12px; scroll-margin-top: 72px; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
   .item { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--line2); border-radius: 18px; padding: 14px; cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, .06); transition: transform .12s; }
@@ -63,7 +65,7 @@
 
   /* Carrito flotante */
   #cartbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--page) 35%); z-index: 30; }
-  #cartbar .btn { width: 100%; max-width: 760px; margin: 0 auto; display: flex; justify-content: space-between; font-size: 17px; min-height: 54px; padding: 0 22px; }
+  #cartbar .btn { width: 100%; max-width: var(--w); margin: 0 auto; display: flex; justify-content: space-between; font-size: 17px; min-height: 54px; padding: 0 22px; }
 
   /* Ventanas */
   .sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: none; z-index: 50; }
@@ -132,6 +134,28 @@
   .st.cur i { box-shadow: 0 0 0 5px rgba(128, 128, 128, .28); }
   .trow { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line2); }
 
+  /* Lo más pedido, carga y comprobante */
+  .hs { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 8px 0; margin-right: -16px; }
+  .pc { flex: 0 0 148px; cursor: pointer; }
+  .pc .pi { position: relative; width: 148px; height: 128px; border-radius: 16px; background: #e4e7e1; }
+  .pc .pi img { width: 100%; height: 100%; object-fit: cover; border-radius: 16px; }
+  .pc .pi .add { right: 6px; bottom: 6px; }
+  .pc b { display: block; font-size: 14px; margin-top: 8px; line-height: 1.25; }
+  .pc span { font-weight: 800; font-size: 14px; }
+  .sk { height: 112px; border-radius: 18px; margin-bottom: 12px; background: linear-gradient(90deg, #e9ece6 25%, #f6f7f4 50%, #e9ece6 75%); background-size: 200% 100%; animation: sh 1.2s infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .upl { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 0; padding: 16px; border: 2px dashed var(--bg); border-radius: 14px; font-weight: 700; color: var(--ink); cursor: pointer; text-align: center; }
+  .rcimg { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 12px; margin-top: 10px; background: var(--page); }
+  .sign { text-align: center; font-size: 12px; color: var(--sub); opacity: .85; padding: 28px 16px 8px; }
+  #cartbar { animation: up .25s ease-out; }
+  @media print { .sign { display: none; } }
+  @media (min-width: 900px) {
+    :root { --w: 1100px; }
+    .sheet.open { align-items: center; }
+    .panel { height: min(88vh, 820px); border-radius: 24px; }
+    #trackView { --w: 620px; }
+  }
+
   /* Ampliar imagen */
   .lb { position: fixed; inset: 0; background: rgba(0, 0, 0, .94); display: none; z-index: 100; }
   .lb.open { display: block; }
@@ -151,7 +175,8 @@
   <div id="top"></div>
   <div class="search"><input id="q" type="search" placeholder="Buscar en el menú" autocomplete="off"></div>
   <nav id="chips"></nav>
-  <main id="list"></main>
+  <main id="list"><div class="sk"></div><div class="sk"></div><div class="sk"></div></main>
+  <footer class="sign">Desarrollado por analista de sistemas Eber Romero</footer>
 </div>
 
 <div id="trackView" hidden>
@@ -168,7 +193,7 @@
 <script src="../shared/config.js"></script>
 <script src="../shared/common.js"></script>
 <script>
-let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], hours = [], st = {}, closedMsg = '', cart = [], query = '';
+let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], hours = [], st = {}, closedMsg = '', cart = [], query = '', popIds = [], rcFile = null;
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const price = n => usd(n) + '<small>' + bs(n, rate) + '</small>';
 const t12 = t => { const [h, m] = t.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
@@ -179,14 +204,15 @@ const tagOf = p => !p.available || p.stock === 0 ? 'Agotado'
 const isOff = p => !!tagOf(p) || !st.is_open;
 
 async function loadMenu() {
-  [cats, prods, opts, methods, promos, hours, [st]] = await Promise.all([
+  [cats, prods, opts, methods, promos, hours, [st], popIds] = await Promise.all([
     run(sb.from('categories').select('*').order('position')),
     run(sb.from('products').select('*').order('name')),
     run(sb.from('product_options').select('*')),
     run(sb.from('payment_methods').select('*').order('id')),
     run(sb.from('promos').select('*').order('id')),
     run(sb.from('business_hours').select('*')),
-    run(sb.rpc('store_state'))
+    run(sb.rpc('store_state')),
+    sb.rpc('popular_products').then(r => (r.data || []).map(x => x.product_id))
   ]);
   const h = hours.find(x => x.day === st.dow);
   closedMsg = st.is_open ? '' : !h || !h.enabled ? 'Hoy no abrimos'
@@ -220,7 +246,10 @@ const item = p => `
 let spy;
 function renderList() {
   const q = norm(query);
-  const html = cats.map(c => {
+  const pop = q ? [] : popIds.map(id => prods.find(p => p.id === id)).filter(p => p && !isOff(p));
+  const html = (pop.length >= 3 ? `<section><h2>🔥 Lo más pedido</h2><div class="hs">${pop.map(p => `
+    <div class="pc" data-p="${p.id}"><div class="pi">${p.image_url ? `<img src="${esc(thumb(p.image_url))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(p.image_url)}'">` : ''}<span class="add">+</span></div>
+      <b>${esc(p.name)}</b><span>${usd(p.price_usd)}</span></div>`).join('')}</div></section>` : '') + cats.map(c => {
     const items = prods.filter(p => p.category_id === c.id && (!q || norm(p.name + ' ' + p.description).includes(q)));
     return items.length ? `<section><h2 id="c${c.id}">${esc(c.name)}</h2><div class="grid">${items.map(item).join('')}</div></section>` : '';
   }).join('');
@@ -232,7 +261,7 @@ function renderList() {
     document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.c === e.target.id));
     document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }), { rootMargin: '-80px 0px -75% 0px' });
-  document.querySelectorAll('#list h2').forEach(h => spy.observe(h));
+  document.querySelectorAll('#list h2[id]').forEach(h => spy.observe(h));
 }
 
 // ---------- Ventanas ----------
@@ -308,6 +337,7 @@ function syncPay() {
   const m = methods.find(x => x.id === +document.querySelector('[name="pm"]:checked').value);
   $('#addrBox').hidden = document.querySelector('[name="dt"]:checked').value === 'retiro';
   $('#refBox').hidden = !m.requires_reference;
+  $('#rcBox').hidden = !m.requires_receipt;
   $('#payBox').innerHTML = `<div class="pamt"><span>Monto a pagar</span><b>${payAmt(cartTotal(), m.currency, cfg)}</b></div>`
     + (m.details ? `<div class="pdet"><small>Datos para pagar</small><pre>${esc(m.details)}</pre><button class="btn ghost small" id="cpy">Copiar datos</button></div>` : '');
   if ($('#cpy')) $('#cpy').onclick = () => navigator.clipboard.writeText(m.details).then(() => toast('Datos copiados'), () => toast('No se pudo copiar'));
@@ -335,12 +365,21 @@ function openCart() {
       <div class="sec"><h3>Pago</h3>
         ${methods.map((m, i) => `<label class="pm"><span>${esc(m.name)} <small style="color:var(--sub);font-weight:500">${esc(m.currency)}</small></span><input type="radio" name="pm" value="${m.id}" ${i === 0 ? 'checked' : ''}></label>`).join('')}
         <div class="paybox" id="payBox"></div>
-        <div id="refBox"><label>Referencia del pago</label><input id="cr" placeholder="Número de referencia o comprobante"></div></div>
+        <div id="refBox"><label>Referencia del pago</label><input id="cr" placeholder="Número de referencia"></div>
+        <div id="rcBox"><label>Comprobante de pago</label>
+          <label class="upl" for="rc"><span id="rcTxt">📎 Adjuntar captura o foto del comprobante</span></label>
+          <input id="rc" type="file" accept="image/*" hidden><img id="rcImg" class="rcimg" alt="" hidden></div></div>
       <div class="sec"><h3>Notas del pedido</h3><input id="cx" placeholder="Opcional" style="margin-top:8px"></div>
       <div style="height:16px"></div>
     </div></div>
     <div class="foot"><button class="btn" id="send"></button></div>`;
+  rcFile = null;
   $('#cartPanel').onchange = syncPay; syncPay();
+  $('#rc').onchange = e => {
+    rcFile = e.target.files[0] || null;
+    $('#rcImg').hidden = !rcFile; if (rcFile) $('#rcImg').src = URL.createObjectURL(rcFile);
+    $('#rcTxt').textContent = rcFile ? '✔ Comprobante adjunto · toca para cambiarlo' : '📎 Adjuntar captura o foto del comprobante';
+  };
   $('#cartPanel').querySelector('[data-close]').onclick = () => closeSheet('#cartSheet');
   $('#send').onclick = submit;
   renderCartItems(); openSheet('#cartSheet');
@@ -354,11 +393,18 @@ async function submit() {
   const phone = '+' + code + num;
   if (type === 'delivery' && !addr) return toast('Escribe tu dirección');
   if (method.requires_reference && !ref) return toast('Escribe la referencia del pago');
+  if (method.requires_receipt && !rcFile) return toast('Adjunta el comprobante de pago');
   $('#send').disabled = true;
   try {
+    let receipt = null;
+    if (method.requires_receipt) {
+      toast('Subiendo comprobante…');
+      receipt = `${crypto.randomUUID()}.jpg`;
+      await run(sb.storage.from('comprobantes').upload(receipt, await resizeImage(rcFile, 1600, 0.85), { contentType: 'image/jpeg' }));
+    }
     const id = await run(sb.rpc('create_order', {
       p_name: name, p_phone: phone, p_type: type, p_address: type === 'delivery' ? addr : null,
-      p_notes: $('#cx').value.trim() || null, p_method: method.id, p_ref: ref || null,
+      p_notes: $('#cx').value.trim() || null, p_method: method.id, p_ref: ref || null, p_receipt: receipt,
       p_items: cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
     }));
     cart = [];
@@ -420,6 +466,7 @@ async function loadConfig() {
     }));
   ch.subscribe();
 })();
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
 </script>
 </body>
 </html>

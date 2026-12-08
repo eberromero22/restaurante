@@ -3,8 +3,8 @@ const $ = s => document.querySelector(s);
 const usd = n => '$' + Number(n).toFixed(2);
 const fmt = n => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const bs = (n, rate) => 'Bs ' + fmt(n * rate);
-// Cuántas unidades de una moneda (USD, Bs o USDT) equivalen a 1 USD, según las tasas de Ajustes
-const rateOf = (cur, cfg) => { const c = String(cur).toLowerCase(); return c === 'bs' ? Number(cfg.tasa_bs) || 1 : c === 'usdt' ? Number(cfg.tasa_usdt) || 1 : 1; };
+// Cuántas unidades de una moneda (USD, Bs o USDT) equivalen a 1 USD, según la tasa de referencia de Ajustes
+const rateOf = (cur, cfg) => String(cur).toLowerCase() === 'bs' ? Number(cfg.tasa_bs) || 1 : 1;   // USD y USDT se pagan 1 a 1
 // Texto de un monto en dólares convertido a la moneda de un método de pago
 const money = (v, cur) => { const c = String(cur).toLowerCase(); return c === 'usd' ? usd(v) : (c === 'bs' ? 'Bs' : String(cur).toUpperCase()) + ' ' + fmt(v); };
 const payAmt = (n, cur, cfg) => money(n * rateOf(cur, cfg), cur);
@@ -59,3 +59,11 @@ const readDays = name => {
   const d = [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(i => +i.value);
   return d.length === 7 ? null : d;
 };
+
+// Reduce una foto a un máximo de px de lado y la devuelve como JPEG (para subirla más liviana)
+async function resizeImage(file, max, quality) {
+  const img = await createImageBitmap(file), k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+}
