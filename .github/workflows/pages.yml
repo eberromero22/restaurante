@@ -22,10 +22,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Preparar sitio (solo catálogo)
+      - name: Preparar sitio (catálogo y panel)
         run: |
           mkdir site
-          cp -r catalogo shared site/
+          cp -r catalogo panel shared site/
+          cp sw.js site/
           echo '<meta http-equiv="refresh" content="0;url=catalogo/">' > site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
