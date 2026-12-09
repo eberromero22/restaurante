@@ -74,13 +74,6 @@ begin
   return oid;
 end $$;
 
--- Seguimiento del cliente (solo con el código del pedido)
-create function get_order(p_id uuid)
-returns table (number int, status text, items jsonb, total_usd numeric, customer_name text, delivery_type text, address text)
-language sql security definer set search_path = public as $$
-  select number, status, items, total_usd, customer_name, delivery_type, address from orders where id = p_id;
-$$;
-
 -- Lo más pedido
 create or replace function popular_products() returns table (product_id bigint)
 language sql stable security definer set search_path = public as $$

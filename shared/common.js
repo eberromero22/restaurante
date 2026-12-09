@@ -17,9 +17,16 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('show'), 3500);
 }
 
+// Tareas en segundo plano (actualizaciones automáticas): si se cae la conexión no muestran avisos y se reintentan solas
+let silent = 0;
+async function bg(fn) {
+  silent++;
+  try { return await fn(); } catch { /* se reintenta en la próxima actualización */ } finally { silent--; }
+}
+
 async function run(promise) {
   const { data, error } = await promise;
-  if (error) { toast(error.message); throw error; }
+  if (error) { if (!silent) toast(error.message); throw error; }
   return data;
 }
 

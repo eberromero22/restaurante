@@ -423,7 +423,7 @@ const HEAD = (o) => ({
 
 async function showTrack(id) {
   $('#menuView').hidden = true; $('#trackView').hidden = false;
-  const draw = async () => {
+  const render = async () => {
     const [o] = await run(sb.rpc('get_order', { p_id: id }));
     if (!o) { $('#track').innerHTML = '<p class="empty">Pedido no encontrado.</p>'; return; }
     const steps = STEPS(o.delivery_type), idx = steps.findIndex(s => s[0] === o.status);
@@ -440,8 +440,16 @@ async function showTrack(id) {
       ${cfg.whatsapp ? `<a class="btn ghost" style="display:flex;margin-top:16px;text-decoration:none" href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
       <a class="btn" style="display:flex;margin:12px 0 28px;text-decoration:none" href="${location.pathname}">Volver al menú</a>`;
   };
+  let busy = false;
+  const draw = () => bg(async () => {
+    if (document.hidden || busy) return;
+    busy = true;
+    try { await render(); } finally { busy = false; }
+  });
   await draw();
+  if (!$('#track').innerHTML) $('#track').innerHTML = '<p class="empty">Sin conexión. Reintentando…</p>';
   setInterval(draw, 8000);
+  document.addEventListener('visibilitychange', draw);
 }
 
 async function loadConfig() {
@@ -459,12 +467,14 @@ async function loadConfig() {
   if (id) return showTrack(id);
   await loadMenu();
   let timer;
+  const refresh = () => bg(async () => { await loadConfig(); await loadMenu(); });
   const ch = sb.channel('catalogo');
   ['products', 'categories', 'product_options', 'promos', 'business_hours', 'settings'].forEach(table =>
     ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-      clearTimeout(timer); timer = setTimeout(async () => { await loadConfig(); await loadMenu(); }, 400);
+      clearTimeout(timer); timer = setTimeout(refresh, 400);
     }));
   ch.subscribe();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
 </script>

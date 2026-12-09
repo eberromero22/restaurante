@@ -237,15 +237,16 @@ async function start() {
   $('#rt').onclick = () => { sview = 'pagos'; showTab('settings'); };
   $('#lbi').onclick = () => $('#lbw').classList.toggle('z');
   $('#lbx').onclick = () => $('#lb').classList.remove('open');
-  refreshRates(true); setInterval(() => refreshRates(true), 30 * 60 * 1000);
+  bg(() => refreshRates(true)); setInterval(() => bg(() => refreshRates(true)), 30 * 60 * 1000);
   methods = await run(sb.from('payment_methods').select('*').order('id'));
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.t));
   await loadOrders();
   if (!channel) channel = sb.channel('orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, p => {
     if (p.eventType === 'INSERT') { beep(); toast('¡Nuevo pedido!'); }
-    loadOrders();
+    bg(loadOrders);
   }).subscribe();
-  setInterval(() => { if (!document.hidden) loadOrders(); }, 20000);
+  setInterval(() => { if (!document.hidden) bg(loadOrders); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) bg(loadOrders); });
 }
 
 function showTab(t) {
