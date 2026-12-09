@@ -13,14 +13,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
       - run: npm install
       - run: sh scripts/build-www.sh
       - run: npx cap add android
-      - run: sh scripts/set-icon.sh
+      - run: cp -r assets/android-res/. android/app/src/main/res/
       - run: ./gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
