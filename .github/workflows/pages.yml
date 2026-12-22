@@ -27,6 +27,7 @@ jobs:
           mkdir site
           cp -r catalogo panel shared site/
           cp sw.js site/
+          echo '{"v":"${{ github.sha }}"}' > site/version.json
           echo '<meta http-equiv="refresh" content="0;url=catalogo/">' > site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
