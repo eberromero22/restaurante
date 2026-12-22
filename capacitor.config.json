@@ -1,5 +1,6 @@
 {
   "appId": "com.altoque.panel",
   "appName": "Al Toque Panel",
-  "webDir": "www"
+  "webDir": "www",
+  "server": { "url": "https://eberromero22.github.io/restaurante/panel/" }
 }
