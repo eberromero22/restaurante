@@ -74,3 +74,17 @@ async function resizeImage(file, max, quality) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', quality));
 }
+
+// Recarga la app sola cuando se publica una versión nueva (lee version.json). canReload() decide si es buen momento
+function autoUpdate(canReload) {
+  const key = 'v:' + location.pathname;
+  const check = () => bg(async () => {
+    const r = await fetch('../version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const { v } = await r.json(), seen = localStorage.getItem(key);
+    if (!seen) return localStorage.setItem(key, v);
+    if (v !== seen && canReload()) { localStorage.setItem(key, v); location.reload(); }
+  });
+  check(); setInterval(check, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
