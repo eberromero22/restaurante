@@ -275,7 +275,7 @@ $('#lbx').onclick = () => $('#lb').classList.remove('open');
 
 function openProduct(id) {
   const p = prods.find(x => x.id === id), o = opts.filter(x => x.product_id === id);
-  const vars = o.filter(x => x.kind === 'variante'), extras = o.filter(x => x.kind === 'extra');
+  const vars = o.filter(x => x.kind === 'variante'), extras = o.filter(x => x.kind === 'extra'), sins = o.filter(x => x.kind === 'sin');
   const row = (type, name, v, label, extra, checked) => `<label class="opt"><span>${esc(label)}</span><span class="op">${extra > 0 ? '+' + usd(extra) : ''}</span><input type="${type}" name="${name}" value="${v}" ${checked ? 'checked' : ''}></label>`;
   let qty = 1;
   $('#optPanel').innerHTML = `
@@ -286,6 +286,7 @@ function openProduct(id) {
         <h2>${esc(p.name)}</h2><div class="pr">${price(p.price_usd)}</div>
         ${p.description ? `<p class="info">${esc(p.description)}</p>` : ''}
         ${vars.length ? `<div class="grp"><div class="gh"><b>Elige una opción</b><span class="badge req">Requerido</span></div>${vars.map((v, i) => row('radio', 'v', v.id, v.name, v.price_usd, i === 0)).join('')}</div>` : ''}
+        ${sins.length ? `<div class="grp"><div class="gh"><b>Quitar ingredientes</b><span class="badge">Opcional</span></div>${sins.map(x => row('checkbox', 's', x.id, x.name, x.price_usd)).join('')}</div>` : ''}
         ${extras.length ? `<div class="grp"><div class="gh"><b>Extras</b><span class="badge">Opcional</span></div>${extras.map(x => row('checkbox', 'x', x.id, x.name, x.price_usd)).join('')}</div>` : ''}
         <div class="grp"><div class="gh"><b>Instrucciones especiales</b><span class="badge">Opcional</span></div>
           <textarea id="note" rows="2" placeholder="Ej: sin cebolla, sin tomate" style="margin-top:8px"></textarea></div>
@@ -312,6 +313,9 @@ function openProduct(id) {
 // ---------- Carrito ----------
 const cartTotal = () => cart.reduce((s, l) => s + l.unit * l.qty, 0);
 const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
+// El delivery se suma solo si el cliente eligió Delivery (el servidor vuelve a calcularlo)
+const fee = () => document.querySelector('[name="dt"]:checked')?.value === 'delivery' ? Number(cfg.delivery_fee) || 0 : 0;
+const grand = () => cartTotal() + fee();
 
 function renderCartBar() {
   $('#cartbar').hidden = !cart.length;
@@ -324,10 +328,11 @@ function renderCartItems() {
     const names = l.options.map(id => opts.find(o => o.id === id).name).join(', ');
     return `<div class="line"><div class="qty"><button data-d="${i}" aria-label="Menos">−</button><b>${l.qty}</b><button data-i="${i}" aria-label="Más">+</button></div>
       <div class="nm"><b>${esc(l.p.name)}</b><small>${esc(names)}${l.note ? (names ? ' · ' : '') + esc(l.note) : ''}</small></div><b>${usd(l.unit * l.qty)}</b></div>`;
-  }).join('') + `<div class="sum"><span>Total</span><span>${usd(cartTotal())} · ${bs(cartTotal(), rate)}</span></div>`;
+  }).join('') + (fee() ? `<div class="trow"><span>Delivery</span><span>${usd(fee())}</span></div>` : '')
+    + `<div class="sum"><span>Total</span><span>${usd(grand())} · ${bs(grand(), rate)}</span></div>`;
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.d]; if (--l.qty < 1) cart.splice(+b.dataset.d, 1); renderCartItems(); renderCartBar(); });
   document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { cart[+b.dataset.i].qty = Math.min(50, cart[+b.dataset.i].qty + 1); renderCartItems(); renderCartBar(); });
-  $('#send').textContent = `Realizar pedido · ${usd(cartTotal())}`;
+  $('#send').textContent = `Realizar pedido · ${usd(grand())}`;
   syncPay();
 }
 
@@ -338,7 +343,7 @@ function syncPay() {
   $('#addrBox').hidden = document.querySelector('[name="dt"]:checked').value === 'retiro';
   $('#refBox').hidden = !m.requires_reference;
   $('#rcBox').hidden = !m.requires_receipt;
-  $('#payBox').innerHTML = `<div class="pamt"><span>Monto a pagar</span><b>${payAmt(cartTotal(), m.currency, cfg)}</b></div>`
+  $('#payBox').innerHTML = `<div class="pamt"><span>Monto a pagar</span><b>${payAmt(grand(), m.currency, cfg)}</b></div>`
     + (m.details ? `<div class="pdet"><small>Datos para pagar</small><pre>${esc(m.details)}</pre><button class="btn ghost small" id="cpy">Copiar datos</button></div>` : '');
   if ($('#cpy')) $('#cpy').onclick = () => navigator.clipboard.writeText(m.details).then(() => toast('Datos copiados'), () => toast('No se pudo copiar'));
 }
@@ -374,7 +379,7 @@ function openCart() {
     </div></div>
     <div class="foot"><button class="btn" id="send"></button></div>`;
   rcFile = null;
-  $('#cartPanel').onchange = syncPay; syncPay();
+  $('#cartPanel').onchange = e => e.target.name === 'dt' ? renderCartItems() : syncPay(); syncPay();
   $('#rc').onchange = e => {
     rcFile = e.target.files[0] || null;
     $('#rcImg').hidden = !rcFile; if (rcFile) $('#rcImg').src = URL.createObjectURL(rcFile);
@@ -436,6 +441,7 @@ async function showTrack(id) {
         ${o.delivery_type === 'delivery' ? `<p style="margin-top:16px">🛵 ${o.status === 'en_camino' ? '<b>Va en camino a:</b>' : 'Entrega en:'} ${esc(o.address)}</p>` : ''}</div>
       <div class="tcard"><b>Resumen</b>
         ${o.items.map(i => `<div class="trow"><span>${i.qty}× ${esc(i.name)}<br><small style="color:var(--sub)">${esc(i.options.join(', '))}</small></span><span>${usd(i.unit_usd * i.qty)}</span></div>`).join('')}
+        ${+o.delivery_fee ? `<div class="trow"><span>Delivery</span><span>${usd(o.delivery_fee)}</span></div>` : ''}
         <div class="sum"><span>Total</span><span>${usd(o.total_usd)} · ${bs(o.total_usd, rate)}</span></div></div>
       ${cfg.whatsapp ? `<a class="btn ghost" style="display:flex;margin-top:16px;text-decoration:none" href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
       <a class="btn" style="display:flex;margin:12px 0 28px;text-decoration:none" href="${location.pathname}">Volver al menú</a>`;
@@ -476,6 +482,7 @@ async function loadConfig() {
   ch.subscribe();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();
+autoUpdate(() => !cart.length && !document.querySelector('.sheet.open, .lb.open'));
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
 </script>
 </body>
