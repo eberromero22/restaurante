@@ -132,6 +132,13 @@
   .st.done i, .st.done::before { background: var(--bg); }
   .st.done i::after { content: '✓'; display: block; text-align: center; line-height: 24px; font-size: 13px; color: var(--text); }
   .st.cur i { box-shadow: 0 0 0 5px rgba(128, 128, 128, .28); }
+  .vsw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 20; margin-top: 12px; padding: 5px; background: #fff; border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+  .vsw button { border: 0; background: none; padding: 12px; border-radius: 10px; font-weight: 700; color: var(--ink); cursor: pointer; }
+  .vsw .on { background: var(--bg); color: var(--text); }
+  .oc { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: 16px; }
+  .oc button { flex: none; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--line2); background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; }
+  .oc .on { background: var(--bg); border-color: var(--bg); color: var(--text); }
+  .chip.trk { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 800; }
   .trow { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line2); }
 
   /* Lo más pedido, carga y comprobante */
@@ -180,6 +187,7 @@
 </div>
 
 <div id="trackView" hidden>
+  <div class="vsw"><button data-go="menu">🍽 Menú</button><button class="on">🧾 Mi pedido</button></div>
   <div id="track"></div>
 </div>
 
@@ -194,6 +202,9 @@
 <script src="../shared/common.js"></script>
 <script>
 let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], hours = [], st = {}, closedMsg = '', cart = [], query = '', popIds = [], rcFile = null;
+// Los pedidos del cliente se recuerdan en su aparato (máximo 5) para que pueda volver a seguirlos
+const myOrders = () => { try { return JSON.parse(localStorage.getItem('mis_pedidos')) || []; } catch { return []; } };
+const saveOrder = id => { try { localStorage.setItem('mis_pedidos', JSON.stringify([id, ...myOrders().filter(x => x !== id)].slice(0, 5))); } catch { /* sin almacenamiento */ } };
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const price = n => usd(n) + '<small>' + bs(n, rate) + '</small>';
 const t12 = t => { const [h, m] = t.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
@@ -229,8 +240,9 @@ function renderMenu() {
   $('#top').innerHTML = (closedMsg ? `<div class="banner">${esc(closedMsg)}</div>` : '')
     + (today.length ? `<div class="promos ${today.length === 1 ? 'one' : ''}">${today.map(x =>
       `<div class="promo"><i>Promoción</i><b>${esc(x.title)}</b>${x.description ? `<span>${esc(x.description)}</span>` : ''}</div>`).join('')}</div>` : '');
-  $('#chips').innerHTML = cats.map(c => `<a class="chip" data-c="c${c.id}">${esc(c.name)}</a>`).join('');
-  document.querySelectorAll('.chip').forEach(c => c.onclick = () => document.getElementById(c.dataset.c)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  $('#chips').innerHTML = '<a class="chip trk" id="goTrack">🧾 Mi pedido</a>' + cats.map(c => `<a class="chip" data-c="c${c.id}">${esc(c.name)}</a>`).join('');
+  $('#goTrack').onclick = () => showTrack();
+  document.querySelectorAll('.chip[data-c]').forEach(c => c.onclick = () => document.getElementById(c.dataset.c)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   renderList();
   renderCartBar();
 }
@@ -318,7 +330,7 @@ const fee = () => document.querySelector('[name="dt"]:checked')?.value === 'deli
 const grand = () => cartTotal() + fee();
 
 function renderCartBar() {
-  $('#cartbar').hidden = !cart.length;
+  $('#cartbar').hidden = !cart.length || $('#menuView').hidden;
   $('#openCart').innerHTML = `<span>Ver pedido · ${cartCount()}</span><span>${usd(cartTotal())}</span>`;
 }
 
@@ -413,6 +425,7 @@ async function submit() {
       p_items: cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
     }));
     cart = [];
+    saveOrder(id);
     location.search = '?pedido=' + id;
   } catch { $('#send').disabled = false; loadMenu(); }
 }
@@ -426,36 +439,73 @@ const HEAD = (o) => ({
   en_camino: 'Tu pedido va en camino', entregado: '¡Entregado! Buen provecho', cancelado: 'Pedido cancelado'
 })[o.status];
 
+let trackTimer, trackId, busy = false, menuReady = false;
+const nums = {};   // número de cada pedido guardado, para los botones #12, #13…
+
+async function renderTrack() {
+  const ids = myOrders(), back = '<button class="btn" data-go="menu" style="width:100%;margin:12px 0 28px">Volver al menú</button>';
+  if (!trackId) { $('#track').innerHTML = `<p class="empty">Aún no tienes pedidos en este aparato.<br>Cuando hagas uno aparecerá aquí para seguirlo.</p>${back}`; return bindTrack(); }
+  const [o] = await run(sb.rpc('get_order', { p_id: trackId }));
+  if (!o) { $('#track').innerHTML = `<p class="empty">Pedido no encontrado.</p>${back}`; return bindTrack(); }
+  nums[trackId] = o.number;
+  const steps = STEPS(o.delivery_type), idx = steps.findIndex(s => s[0] === o.status);
+  const resumen = o.items.map(i => `${i.qty}× ${i.name}${i.options.length ? ' (' + i.options.join(', ') + ')' : ''}`).join('\n');
+  const msg = `Hola, soy ${o.customer_name}. Hice el pedido #${o.number}:\n${resumen}\nTotal: ${usd(o.total_usd)}`;
+  $('#track').innerHTML = `
+    ${ids.length > 1 ? `<div class="oc">${ids.map(x => `<button class="${x === trackId ? 'on' : ''}" data-oid="${x}">#${nums[x] ?? '…'}</button>`).join('')}</div>` : ''}
+    <div class="tcard"><p style="color:var(--sub);font-weight:600">Pedido #${o.number}</p>
+      <h2>${HEAD(o)}</h2>
+      ${o.status === 'cancelado' ? '' : `<div class="prog">${steps.map((s, i) => `<div class="st ${i <= idx ? 'done' : ''} ${i === idx ? 'cur' : ''}"><i></i>${s[1]}</div>`).join('')}</div>`}
+      ${o.delivery_type === 'delivery' ? `<p style="margin-top:16px">🛵 ${o.status === 'en_camino' ? '<b>Va en camino a:</b>' : 'Entrega en:'} ${esc(o.address)}</p>` : ''}</div>
+    <div class="tcard"><b>Resumen</b>
+      ${o.items.map(i => `<div class="trow"><span>${i.qty}× ${esc(i.name)}<br><small style="color:var(--sub)">${esc(i.options.join(', '))}</small></span><span>${usd(i.unit_usd * i.qty)}</span></div>`).join('')}
+      ${+o.delivery_fee ? `<div class="trow"><span>Delivery</span><span>${usd(o.delivery_fee)}</span></div>` : ''}
+      <div class="sum"><span>Total</span><span>${usd(o.total_usd)} · ${bs(o.total_usd, rate)}</span></div></div>
+    ${cfg.whatsapp ? `<a class="btn ghost" style="display:flex;margin-top:16px;text-decoration:none" href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
+    ${back}`;
+  bindTrack();
+}
+
+function bindTrack() {
+  document.querySelectorAll('#track [data-oid]').forEach(b => b.onclick = () => showTrack(b.dataset.oid));
+  document.querySelectorAll('#track [data-go]').forEach(b => b.onclick = showMenu);
+}
+
+const drawTrack = () => bg(async () => {
+  if (document.hidden || busy) return;
+  busy = true;
+  try { await renderTrack(); } finally { busy = false; }
+});
+
+// Muestra el seguimiento (del pedido indicado o del más reciente) y lo actualiza cada 5 segundos
 async function showTrack(id) {
-  $('#menuView').hidden = true; $('#trackView').hidden = false;
-  const render = async () => {
-    const [o] = await run(sb.rpc('get_order', { p_id: id }));
-    if (!o) { $('#track').innerHTML = '<p class="empty">Pedido no encontrado.</p>'; return; }
-    const steps = STEPS(o.delivery_type), idx = steps.findIndex(s => s[0] === o.status);
-    const resumen = o.items.map(i => `${i.qty}× ${i.name}${i.options.length ? ' (' + i.options.join(', ') + ')' : ''}`).join('\n');
-    const msg = `Hola, soy ${o.customer_name}. Hice el pedido #${o.number}:\n${resumen}\nTotal: ${usd(o.total_usd)}`;
-    $('#track').innerHTML = `
-      <div class="tcard"><p style="color:var(--sub);font-weight:600">Pedido #${o.number}</p>
-        <h2>${HEAD(o)}</h2>
-        ${o.status === 'cancelado' ? '' : `<div class="prog">${steps.map((s, i) => `<div class="st ${i <= idx ? 'done' : ''} ${i === idx ? 'cur' : ''}"><i></i>${s[1]}</div>`).join('')}</div>`}
-        ${o.delivery_type === 'delivery' ? `<p style="margin-top:16px">🛵 ${o.status === 'en_camino' ? '<b>Va en camino a:</b>' : 'Entrega en:'} ${esc(o.address)}</p>` : ''}</div>
-      <div class="tcard"><b>Resumen</b>
-        ${o.items.map(i => `<div class="trow"><span>${i.qty}× ${esc(i.name)}<br><small style="color:var(--sub)">${esc(i.options.join(', '))}</small></span><span>${usd(i.unit_usd * i.qty)}</span></div>`).join('')}
-        ${+o.delivery_fee ? `<div class="trow"><span>Delivery</span><span>${usd(o.delivery_fee)}</span></div>` : ''}
-        <div class="sum"><span>Total</span><span>${usd(o.total_usd)} · ${bs(o.total_usd, rate)}</span></div></div>
-      ${cfg.whatsapp ? `<a class="btn ghost" style="display:flex;margin-top:16px;text-decoration:none" href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
-      <a class="btn" style="display:flex;margin:12px 0 28px;text-decoration:none" href="${location.pathname}">Volver al menú</a>`;
-  };
-  let busy = false;
-  const draw = () => bg(async () => {
-    if (document.hidden || busy) return;
-    busy = true;
-    try { await render(); } finally { busy = false; }
-  });
-  await draw();
+  $('#menuView').hidden = true; $('#trackView').hidden = false; $('#cartbar').hidden = true; window.scrollTo(0, 0);
+  trackId = id || myOrders()[0] || null;
+  history.replaceState(null, '', trackId ? '?pedido=' + trackId : location.pathname);
+  $('#track').innerHTML = '';
+  await bg(() => Promise.all(myOrders().map(async x => { const [o] = await run(sb.rpc('get_order', { p_id: x })); if (o) nums[x] = o.number; })));
+  await drawTrack();
   if (!$('#track').innerHTML) $('#track').innerHTML = '<p class="empty">Sin conexión. Reintentando…</p>';
-  setInterval(draw, 8000);
-  document.addEventListener('visibilitychange', draw);
+  clearInterval(trackTimer); trackTimer = setInterval(drawTrack, 5000);
+}
+
+// Vuelve al menú sin recargar la página; la primera vez lo carga y activa sus actualizaciones en vivo
+async function showMenu() {
+  clearInterval(trackTimer);
+  $('#trackView').hidden = true; $('#menuView').hidden = false; window.scrollTo(0, 0);
+  history.replaceState(null, '', location.pathname);
+  if (menuReady) return renderCartBar();
+  await loadMenu();
+  menuReady = true;
+  let timer;
+  const refresh = () => bg(async () => { await loadConfig(); await loadMenu(); });
+  const ch = sb.channel('catalogo');
+  ['products', 'categories', 'product_options', 'promos', 'business_hours', 'settings'].forEach(table =>
+    ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      clearTimeout(timer); timer = setTimeout(refresh, 400);
+    }));
+  ch.subscribe();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#menuView').hidden) refresh(); });
 }
 
 async function loadConfig() {
@@ -469,18 +519,11 @@ async function loadConfig() {
   await loadConfig();
   $('#openCart').onclick = openCart;
   $('#q').oninput = e => { query = e.target.value; renderList(); };
+  $('#trackView [data-go="menu"]').onclick = showMenu;
+  document.addEventListener('visibilitychange', () => { if (!$('#trackView').hidden) drawTrack(); });
   const id = new URLSearchParams(location.search).get('pedido');
-  if (id) return showTrack(id);
-  await loadMenu();
-  let timer;
-  const refresh = () => bg(async () => { await loadConfig(); await loadMenu(); });
-  const ch = sb.channel('catalogo');
-  ['products', 'categories', 'product_options', 'promos', 'business_hours', 'settings'].forEach(table =>
-    ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-      clearTimeout(timer); timer = setTimeout(refresh, 400);
-    }));
-  ch.subscribe();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  if (id) { saveOrder(id); return showTrack(id); }
+  showMenu();
 })();
 autoUpdate(() => !cart.length && !document.querySelector('.sheet.open, .lb.open'));
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
