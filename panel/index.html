@@ -203,6 +203,12 @@
   .tk b, .tk > span:last-child { padding: 0 12px; }
   .tk b { font-size: 15px; line-height: 1.2; }
   .tk > span:last-child { font-size: 14px; color: var(--ink-muted); font-weight: 700; }
+  .ctiles { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 12px 0; }
+  .ctile { flex: none; width: 88px; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #fff; color: var(--ink); font-weight: 700; font-size: 12.5px; cursor: pointer; outline: 3px solid transparent; }
+  .ctile.on { outline-color: var(--accent); }
+  .ctile .ci { display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; background: #eef1ec; font-size: 30px; }
+  .ctile .ci img { width: 100%; height: 100%; object-fit: cover; }
+  .ctile .cn { display: block; padding: 6px 4px; line-height: 1.15; }
   .tki { display: flex; align-items: center; justify-content: center; height: 96px; background: #eef1ec; font-size: 34px; }
   .tki img { width: 100%; height: 100%; object-fit: cover; }
   .tkbar { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 25; justify-content: space-between; min-height: 54px; }
@@ -1209,8 +1215,8 @@ async function gEquipo() {
       <label>Rol</label><select id="ur"><option value="empleado">Empleado</option><option value="dueno">Dueño</option></select>
       <button class="btn" style="margin:14px 0" id="addU">Crear usuario</button></details>`;
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
-    if (!confirm('¿Quitar el acceso a esta persona?')) return;
-    await run(sb.from('staff').delete().eq('user_id', b.dataset.rm)); gEquipo();
+    if (!confirm('¿Quitar a esta persona? Se elimina su cuenta y ese correo se podrá volver a usar.')) return;
+    await run(sb.rpc('delete_staff', { p_user: b.dataset.rm })); gEquipo();
   });
   $('#addU').onclick = async () => {
     const name = $('#un').value.trim(), email = $('#ue').value.trim(), password = $('#up').value;
@@ -1382,7 +1388,8 @@ async function loadTake() {
     run(sb.from('product_options').select('*')), run(sb.rpc('store_state'))]);
   Object.assign(tk, { cats, prods, opts, dow: st.dow });
   $('#take').innerHTML = `<input id="tq" type="search" placeholder="Buscar plato" value="${esc(tk.q)}">
-    <div class="chips"><button class="schip ${tk.cat ? '' : 'on'}" data-tc="0">Todo</button>${cats.map(c => `<button class="schip ${tk.cat === c.id ? 'on' : ''}" data-tc="${c.id}">${esc(c.name)}</button>`).join('')}</div>
+    <div class="ctiles">${[{ id: 0, name: 'Todo' }, ...cats].map(c => { const im = prods.find(p => p.category_id === c.id && p.image_url)?.image_url;
+      return `<button class="ctile ${tk.cat === c.id ? 'on' : ''}" data-tc="${c.id}"><span class="ci">${im ? `<img src="${esc(im.replace(/\.jpg$/, '-t.jpg'))}" alt="" onerror="this.onerror=null;this.src='${esc(im)}'">` : '🍽'}</span><span class="cn">${esc(c.name)}</span></button>`; }).join('')}</div>
     <div id="tgrid"></div><button class="btn tkbar" id="tkbar" hidden></button>`;
   $('#tq').oninput = e => { tk.q = e.target.value; tkGrid(); };
   document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { tk.cat = +b.dataset.tc; loadTake(); });
