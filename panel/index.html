@@ -349,6 +349,10 @@ async function start() {
   ME = await run(sb.from('staff').select('*').eq('user_id', USER.id).maybeSingle());
   if (!ME) { await sb.auth.signOut(); return toast('Esta cuenta no tiene permiso para entrar al panel'); }
   OWNER = ME.role === 'dueno';
+  if (!OWNER) {
+    view = 'cocina'; document.querySelector('.tab[data-t=orders]').lastChild.textContent = 'Mis pedidos';
+    document.addEventListener('pointerdown', () => { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); }, { once: true });
+  }
   document.querySelectorAll('.tab').forEach(t => t.hidden = !OWNER && !EMP_TABS.includes(t.dataset.t));
   $('#login').hidden = true; $('#app').hidden = false;
   cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan'); updateHeader();
@@ -361,8 +365,8 @@ async function start() {
   await loadOrders();
   if (!channel) channel = sb.channel('orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, p => {
     if (p.eventType === 'INSERT') {
-      if (p.new.created_by !== USER.id) { beep(); toast('¡Nuevo pedido!'); }
-      if (p.new.status === 'preparando' && printCfg().autoComanda) printTicket(p.new, 'comanda');
+      if (OWNER && p.new.created_by !== USER.id) { beep(); toast('¡Nuevo pedido!'); }
+      if (OWNER && p.new.status === 'preparando' && printCfg().autoComanda) printTicket(p.new, 'comanda');
     }
     bg(loadOrders);
   }).subscribe();
@@ -402,11 +406,44 @@ function dayLabel(key) {
 
 async function loadOrders() {
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  orders = await run(sb.from('orders').select('*').gte('created_at', since).neq('status', 'cancelado').order('created_at'));
+  let q = sb.from('orders').select('*').gte('created_at', since).neq('status', 'cancelado').order('created_at');
+  if (!OWNER) q = q.eq('created_by', USER.id);
+  const prev = new Map(orders.map(o => [o.id, o.status]));
+  orders = await run(q);
+  if (!OWNER) orders.filter(o => o.status === 'listo' && prev.has(o.id) && prev.get(o.id) !== 'listo').forEach(readyAlert);
   renderOrders();
 }
 
+// Empleado: solo ve el estado de SUS pedidos (no cobra, no imprime) y le avisan cuando la cocina marca "Listo"
+const MY = [['cocina', 'En cocina'], ['listo', 'Listos'], ['entregado', 'Entregados']];
+const MYTXT = { nuevo: '🕐 Enviado a cocina', preparando: '👨‍🍳 Preparando', listo: '✅ ¡LISTO! Llévalo a la mesa', en_camino: '🛵 En camino', entregado: 'Entregado' };
+const myStage = o => o.status === 'nuevo' || o.status === 'preparando' ? 'cocina' : o.status === 'en_camino' ? 'listo' : o.status;
+const where = o => o.delivery_type === 'mesa' ? 'Mesa ' + esc(o.table_number) : esc(o.customer_name);
+function readyAlert(o) {
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+  if (audio) [0, .3, .6].forEach(t => { const k = audio.createOscillator(); k.connect(audio.destination); k.frequency.value = t ? 1040 : 880; k.start(audio.currentTime + t); k.stop(audio.currentTime + t + .2); });
+  toast(`✅ Pedido #${o.number} · ${where(o)} está LISTO`);
+  try { if (Notification.permission === 'granted') new Notification('Pedido listo', { body: `#${o.number} · ${where(o)}` }); } catch { }
+}
+function renderMine() {
+  const n = s => orders.filter(o => myStage(o) === s).length;
+  $('#stchips').innerHTML = MY.map(([s, l]) => `<button class="schip ${view === s ? 'on' : ''}" data-v="${s}">${l}<b class="${s === 'listo' && n(s) ? 'hot' : ''}">${n(s)}</b></button>`).join('');
+  const groups = {};
+  orders.filter(o => myStage(o) === view).forEach(o => (groups[dayKey(o.created_at)] ??= []).push(o));
+  $('#olist').innerHTML = Object.keys(groups).sort().reverse().map(k => `<h3 class="dh"><span>${dayLabel(k)}</span><small>${groups[k].length} pedido${groups[k].length > 1 ? 's' : ''}</small></h3>${groups[k].reverse().map(cardMine).join('')}`).join('')
+    || `<p class="empty">No hay pedidos en "${MY.find(c => c[0] === view)[1]}"</p>`;
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; renderMine(); });
+}
+function cardMine(o) {
+  return `<article class="ord" style="--st:${STC[o.status]}">
+    <div class="oh"><div><span class="num">#${o.number}</span><b>${where(o)}</b></div><div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</div></div>
+    <div class="tags"><span class="tg ${o.status === 'listo' ? 'ok' : ''}">${MYTXT[o.status]}</span></div>
+    <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
+    ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}</article>`;
+}
+
 function renderOrders() {
+  if (!OWNER) return renderMine();
   const count = s => orders.filter(o => o.status === s).length;
   $('#stchips').innerHTML = COLS.map(([s, label]) =>
     `<button class="schip ${view === s ? 'on' : ''}" data-v="${s}">${label}<b class="${s === 'nuevo' && count(s) ? 'hot' : ''}">${count(s)}</b></button>`).join('');
@@ -973,11 +1010,10 @@ let sview = '', hoursData = [];
 const SG = [['negocio', '🏪', 'Negocio', 'Nombre, WhatsApp y delivery'], ['apariencia', '🎨', 'Apariencia', 'Temas y colores'],
   ['pagos', '💱', 'Tasas y pagos', 'Tasa en Bs y métodos de pago'], ['horario', '🕒', 'Horario', 'Días y horas de atención'],
   ['impresora', '🖨', 'Impresora', 'Comandas y recibos'], ['equipo', '👥', 'Equipo', 'Dueños y empleados'], ['cuenta', '🔐', 'Cuenta', 'Contraseña y sesión']];
-const EMP_SG = ['impresora', 'cuenta'];
+const EMP_SG = ['cuenta'];
 
 function updateHeader() {
   $('#tn').textContent = cfg.negocio;
-  if (!OWNER) return $('#rt').textContent = '👤 ' + ME.name + ' · Empleado';
   const m = cfg.tasa_modo || 'bcv';
   $('#rt').textContent = cfg.tasa_bcv && cfg.tasa_usdt_bs
     ? `${m === 'bcv' ? '★ ' : ''}BCV ${fmt(cfg.tasa_bcv)} · ${m === 'usdt' ? '★ ' : ''}USDT ${fmt(cfg.tasa_usdt_bs)}${m === 'manual' ? ' · Manual ' + fmt(cfg.tasa_bs) : ''}`
@@ -1017,11 +1053,12 @@ async function loadSettingsTab() {
     run(sb.from('business_hours').select('*'))
   ]);
   const items = SG.filter(g => OWNER || EMP_SG.includes(g[0]));
-  if (!items.some(g => g[0] === sview)) sview = matchMedia('(min-width: 900px)').matches ? items[0][0] : '';
+  if (!items.some(g => g[0] === sview)) sview = items.length === 1 || matchMedia('(min-width: 900px)').matches ? items[0][0] : '';
   $('#settings').innerHTML = `<div class="sx ${sview ? '' : 'list'}"><nav class="snav">${items.map(([k, ic, t, sub]) =>
     `<button class="si ${sview === k ? 'on' : ''}" data-sg="${k}"><span class="ic2">${ic}</span><span><b>${t}</b><small>${sub}</small></span></button>`).join('')}</nav>
     <div class="spane"><button class="sback" id="sback">‹ Ajustes</button><div id="sg"></div></div></div>`;
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sview = b.dataset.sg; window.scrollTo(0, 0); loadSettingsTab(); });
+  $('#sback').hidden = items.length === 1;
   $('#sback').onclick = () => { sview = ''; loadSettingsTab(); };
   if (sview) ({ negocio: gNegocio, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, equipo: gEquipo, cuenta: gCuenta })[sview]();
 }
@@ -1207,13 +1244,15 @@ async function gEquipo() {
   $('#sg').innerHTML = `<div class="card"><b>Equipo</b>
       <p style="font-size:13px;color:var(--ink-muted);margin-top:4px">El empleado toma pedidos, ve la cocina y usa la impresora. No ve ventas ni cambia el menú.</p>
       ${list.map(m => `<div class="rk"><div class="bd"><b>${esc(m.name)}</b><small style="display:block;color:var(--ink-muted)">${esc(m.email)} · ${m.role === 'dueno' ? 'Dueño' : 'Empleado'}</small></div>
-        ${m.user_id === USER.id ? '' : `<button class="btn danger small" data-rm="${m.user_id}">Quitar acceso</button>`}</div>`).join('')}</div>
+        <button class="btn ghost small" data-ac="${m.user_id}">Actividad</button>
+        ${m.user_id === USER.id ? '' : `<button class="btn danger small" data-rm="${m.user_id}">Quitar</button>`}</div>`).join('')}</div>
     <details class="newbox"><summary>＋ Nuevo usuario</summary>
       <label>Nombre</label><input id="un">
       <label>Correo</label><input id="ue" type="email" autocomplete="off">
       <label>Contraseña (mínimo 8 caracteres)</label><input id="up" type="password" autocomplete="new-password">
       <label>Rol</label><select id="ur"><option value="empleado">Empleado</option><option value="dueno">Dueño</option></select>
       <button class="btn" style="margin:14px 0" id="addU">Crear usuario</button></details>`;
+  document.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => gActividad(b.dataset.ac));
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Quitar a esta persona? Se elimina su cuenta y ese correo se podrá volver a usar.')) return;
     await run(sb.rpc('delete_staff', { p_user: b.dataset.rm })); gEquipo();
@@ -1230,6 +1269,32 @@ async function gEquipo() {
     await run(sb.from('staff').insert({ user_id: data.user.id, role: $('#ur').value, name, email }));
     toast('Usuario creado'); gEquipo();
   };
+}
+
+// Actividad de una persona del equipo: pedidos que tomó y resumen de lo vendido
+async function gActividad(uid) {
+  const [a, b] = salesRange(), chip = (k, l) => `<button class="schip ${sp === k ? 'on' : ''}" data-ap="${k}">${l}</button>`;
+  const [m, rows] = await Promise.all([run(sb.from('staff').select('*').eq('user_id', uid).maybeSingle()),
+    run(sb.from('orders').select('id,number,created_at,status,paid,total_usd,delivery_type,table_number,customer_name,items').eq('created_by', uid)
+      .gte('created_at', a.toISOString()).lt('created_at', b.toISOString()).order('created_at', { ascending: false }).limit(1000))]);
+  const ok = rows.filter(o => o.status !== 'cancelado'), sum = l => l.reduce((t, o) => t + Number(o.total_usd), 0), lb = Object.fromEntries(COLS);
+  $('#sg').innerHTML = `<button class="lnk" id="acBack" style="color:#fff;margin-bottom:10px">‹ Equipo</button>
+    <div class="chips" style="padding-top:0"><b style="align-self:center;color:#fff">${esc(m?.name)}</b></div>
+    <div class="chips" style="padding-top:0">${[['hoy', 'Hoy'], ['ayer', 'Ayer'], ['7d', '7 días'], ['mes', 'Este mes'], ['rango', 'Fechas']].map(([k, l]) => chip(k, l)).join('')}</div>
+    ${sp === 'rango' ? `<div class="inline" style="margin:0 0 12px"><div class="f"><small style="color:var(--muted)">Desde</small><input type="date" id="af" value="${sfrom}"></div>
+      <div class="f"><small style="color:var(--muted)">Hasta</small><input type="date" id="ato" value="${sto}"></div></div>` : ''}
+    <div class="card"><b>Resumen</b>
+      <div class="rk"><div class="bd">Pedidos tomados</div><b>${ok.length}</b></div>
+      <div class="rk"><div class="bd">Total vendido</div><b>${usd(sum(ok))}</b></div>
+      <div class="rk"><div class="bd">Ya cobrado</div><b>${usd(sum(ok.filter(o => o.paid)))}</b></div>
+      <div class="rk"><div class="bd">Cancelados</div><b>${rows.length - ok.length}</b></div></div>
+    <div class="cg"><b>Pedidos</b>${rows.map(o => `<div class="rk"><div class="bd"><b>#${o.number} · ${o.delivery_type === 'mesa' ? 'Mesa ' + esc(o.table_number) : esc(o.customer_name)}</b>
+        <small style="display:block;color:var(--ink-muted)">${new Date(o.created_at).toLocaleString('es-VE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${lb[o.status] || 'Cancelado'}${o.paid ? ' · Pagado' : ''}</small>
+        <small style="display:block;color:var(--ink-muted)">${o.items.map(i => i.qty + '× ' + esc(i.name)).join(', ')}</small></div><b>${usd(o.total_usd)}</b></div>`).join('') || '<p class="empty" style="color:var(--ink-muted)">Sin pedidos en este período</p>'}
+      ${rows.length >= 1000 ? '<p class="hint">Se muestran los últimos 1000 pedidos.</p>' : ''}</div>`;
+  $('#acBack').onclick = gEquipo;
+  document.querySelectorAll('[data-ap]').forEach(x => x.onclick = () => { sp = x.dataset.ap; gActividad(uid); });
+  if ($('#af')) { $('#af').onchange = e => { sfrom = e.target.value; gActividad(uid); }; $('#ato').onchange = e => { sto = e.target.value; gActividad(uid); }; }
 }
 
 // ---------- Inventario ----------
