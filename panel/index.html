@@ -270,6 +270,7 @@
   <section id="orders"><div id="stchips"></div><div id="olist"></div></section>
   <section id="take" hidden></section>
   <section id="sales" hidden></section>
+  <section id="caja" hidden></section>
   <section id="cats" hidden></section>
   <section id="menu" hidden></section>
   <section id="inv" hidden></section>
@@ -280,6 +281,7 @@
     <button class="tab on" data-t="orders"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>Pedidos</button>
     <button class="tab" data-t="take"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span>Tomar</button>
     <button class="tab" data-t="sales"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span>Ventas</button>
+    <button class="tab" data-t="caja"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg></span>Caja</button>
     <button class="tab" data-t="cats"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg></span>Categorías</button>
     <button class="tab" data-t="menu"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></span>Menú</button>
     <button class="tab" data-t="inv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></span>Inventario</button>
@@ -303,7 +305,7 @@ const COLS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'List
 const STC = { nuevo: '#ef4444', preparando: '#f59e0b', listo: '#22c55e', en_camino: '#3b82f6', entregado: '#9ca3af' };
 const nextOf = o => {
   const m = methods.find(x => x.id === o.payment_method_id);
-  if (o.status === 'nuevo' && m && (m.requires_receipt || m.requires_reference) && !o.paid) return ['pay', 'Confirmar pago'];
+  if (o.status === 'nuevo' && m && (m.requires_receipt || m.requires_reference) && !o.paid && !o.on_credit) return ['pay', 'Confirmar pago'];
   return ({
     nuevo: ['preparando', 'Aceptar'], preparando: ['listo', 'Listo'],
     listo: o.delivery_type === 'delivery' ? ['en_camino', 'En camino'] : ['entregado', 'Entregado'],
@@ -377,8 +379,9 @@ async function start() {
 
 function showTab(t) {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === t));
-  ['orders', 'take', 'sales', 'cats', 'menu', 'inv', 'promos', 'settings'].forEach(s => $('#' + s).hidden = s !== t);
+  ['orders', 'take', 'sales', 'caja', 'cats', 'menu', 'inv', 'promos', 'settings'].forEach(s => $('#' + s).hidden = s !== t);
   if (t === 'inv') loadInv();
+  if (t === 'caja') loadCaja();
   if (t === 'cats') loadCats();
   if (t === 'take') loadTake();
   if (t === 'sales') loadSales();
@@ -459,6 +462,7 @@ function renderOrders() {
   document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pc), 'comanda'));
   document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pr), 'recibo'));
   document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => showReceipt(b.dataset.rc));
+  document.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => creditSheet(orders.find(o => o.id === b.dataset.cr)));
   document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => sendInvoice(b.dataset.inv));
 }
 
@@ -474,7 +478,7 @@ function card(o) {
     <div class="oh"><div><span class="num">#${o.number}</span><b>${esc(o.customer_name)}</b></div>
       <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : mins < 1440 ? `hace ${Math.floor(mins / 60)} h` : `hace ${Math.floor(mins / 1440)} d`}</small></div></div>
     <div class="tags"><span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : o.delivery_type === 'mesa' ? '🍽 Mesa ' + esc(o.table_number) : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span>
-      <span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
+      <span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : o.on_credit ? '💳 A crédito' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
     ${o.delivery_type === 'delivery' ? `<div class="ln">📍 ${esc(o.address)}</div>` : ''}
     ${o.phone !== '-' ? `<div class="ln"><a href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a></div>` : ''}
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
@@ -484,6 +488,7 @@ function card(o) {
     <div class="ln">A pagar con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
     <div class="acts">
       ${next ? `<button class="btn main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
+      ${OWNER && !o.paid && !o.on_credit ? `<button class="btn ghost" data-cr="${o.id}">💳 Dar a crédito</button>` : ''}
       ${o.receipt_path ? `<button class="btn ghost" data-rc="${esc(o.receipt_path)}">🧾 Ver comprobante de pago</button>` : ''}
       ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}
       <div class="acts2"><button class="btn ghost" data-pc="${o.id}" ${noCom ? 'disabled' : ''}>🖨 Comanda</button>
@@ -498,7 +503,7 @@ async function setStatus(id, status) {
   if (status === 'cancelado' && !confirm('¿Cancelar este pedido?')) return;
   const o = orders.find(x => x.id === id), now = new Date().toISOString();
   const patch = status === 'pay' ? { paid: true, paid_at: now } : { status };
-  const cobra = status === 'pay' || (status === 'entregado' && !o.paid);
+  const cobra = status === 'pay' || (status === 'entregado' && !o.paid && !o.on_credit);
   if (cobra) Object.assign(patch, { paid: true, paid_at: now });
   await run(sb.from('orders').update(patch).eq('id', id));
   await loadOrders();
@@ -1297,6 +1302,172 @@ async function gActividad(uid) {
   if ($('#af')) { $('#af').onchange = e => { sfrom = e.target.value; gActividad(uid); }; $('#ato').onchange = e => { sto = e.target.value; gActividad(uid); }; }
 }
 
+// ---------- Caja: cierre de caja y créditos ----------
+const cj = { view: 'cierre', from: '', cf: 'abierto' };
+const rnd = n => Math.round(Number(n) * 100) / 100;
+const dtl = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+const fdt = d => new Date(d).toLocaleString('es-VE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+async function loadCaja() {
+  methods = await run(sb.from('payment_methods').select('*').order('id'));
+  $('#caja').innerHTML = `<div class="chips">${[['cierre', 'Cerrar caja'], ['creditos', 'Créditos'], ['cierres', 'Cierres anteriores']].map(([k, l]) =>
+    `<button class="schip ${cj.view === k ? 'on' : ''}" data-cv="${k}">${l}</button>`).join('')}</div><div id="cjv"></div>`;
+  document.querySelectorAll('[data-cv]').forEach(b => b.onclick = () => { cj.view = b.dataset.cv; loadCaja(); });
+  ({ cierre: cjCierre, creditos: cjCreditos, cierres: cjCierres })[cj.view]();
+}
+
+// Lo que debería haber en caja desde el último cierre: pedidos cobrados + abonos de créditos, por forma de pago
+async function cjCierre() {
+  const [last] = await run(sb.from('cash_closings').select('to_at').order('to_at', { ascending: false }).limit(1));
+  const from = cj.from ? new Date(cj.from) : last ? new Date(last.to_at) : dstart(Date.now()), to = new Date(), fi = from.toISOString(), ti = to.toISOString();
+  const [paid, abonos, cred] = await Promise.all([
+    run(sb.from('orders').select('*').eq('paid', true).eq('on_credit', false).neq('status', 'cancelado').gte('paid_at', fi).lt('paid_at', ti).limit(2000)),
+    run(sb.from('credit_payments').select('*').gte('created_at', fi).lt('created_at', ti).limit(2000)),
+    run(sb.from('credits').select('created_at, orders(total_usd, status)').gte('created_at', fi).lt('created_at', ti))]);
+  const g = {}, ln = (id, m, cur) => g[id ?? 0] ??= { id, name: m?.name || 'Sin método', cur, n: 0, sales: 0, abonos: 0, usd: 0 };
+  paid.forEach(o => {
+    const m = methods.find(x => x.id === o.payment_method_id), cur = o.pay_currency || m?.currency || 'USD', l = ln(o.payment_method_id, m, cur);
+    l.n++; l.usd += Number(o.total_usd); l.sales += o.pay_amount != null ? Number(o.pay_amount) : o.total_usd * rateOf(cur, cfg);
+  });
+  abonos.forEach(a => { const l = ln(a.method_id, methods.find(x => x.id === a.method_id), a.currency); l.abonos += Number(a.amount); l.usd += Number(a.amount_usd); });
+  const lines = Object.values(g).map(l => ({ ...l, exp: rnd(l.sales + l.abonos) })), totUsd = lines.reduce((s, l) => s + l.usd, 0);
+  const cr = cred.filter(c => c.orders?.status !== 'cancelado'), crUsd = cr.reduce((s, c) => s + Number(c.orders.total_usd), 0);
+  $('#cjv').innerHTML = `<div class="card"><b>Cierre de caja</b>
+      <label>Contar desde</label><input type="datetime-local" id="cjf" value="${dtl(from)}">
+      <small style="color:var(--ink-muted)">${last ? 'Desde el último cierre.' : 'Aún no has cerrado caja: se cuenta desde hoy a las 12:00 a. m.'} Hasta ahora: ${fdt(to)}</small></div>
+    <div class="kpis"><div class="kpi wide"><small>Cobrado en este período</small><b>${usd(totUsd)}</b><small style="margin-top:6px">${paid.length} pedido${paid.length === 1 ? '' : 's'} cobrado${paid.length === 1 ? '' : 's'}${abonos.length ? ` + ${abonos.length} abono${abonos.length > 1 ? 's' : ''} de créditos` : ''}</small></div></div>
+    ${lines.map((l, i) => `<div class="card"><b>${esc(l.name)}</b>
+      <small style="display:block;color:var(--ink-muted)">${l.n} pedido${l.n === 1 ? '' : 's'}: ${money(l.sales, l.cur)}${l.abonos ? ` · abonos: ${money(l.abonos, l.cur)}` : ''}</small>
+      <div class="rk"><div class="bd">Debería haber</div><b>${money(l.exp, l.cur)}</b></div>
+      <label>Dinero contado (${esc(l.cur)})</label><input type="number" step="any" min="0" inputmode="decimal" data-ct="${i}">
+      <div class="dif" data-df="${i}" style="margin-top:8px;font-weight:700"></div></div>`).join('') || '<p class="empty">No hay cobros en este período</p>'}
+    ${crUsd ? `<div class="cg">💳 Vendido a crédito en este período: <b>${usd(crUsd)}</b> (${cr.length}). No entra en caja hasta que lo abonen.</div>` : ''}
+    <div class="card"><label>Nota del cierre (opcional)</label><input id="cjn" placeholder="Ej: faltante por vuelto">
+      <button class="btn" style="margin-top:14px" id="cjgo">Cerrar caja</button></div>`;
+  const diff = i => {
+    const v = $(`[data-ct="${i}"]`).value, el = $(`[data-df="${i}"]`);
+    if (v === '') { el.textContent = ''; return null; }
+    const d = rnd(Number(v) - lines[i].exp);
+    el.textContent = d === 0 ? '✔ Cuadra' : d > 0 ? `Sobran ${money(d, lines[i].cur)}` : `Faltan ${money(-d, lines[i].cur)}`;
+    el.className = 'dif ' + (d === 0 ? 'okc' : d > 0 ? 'warnc' : 'lowc'); return d;
+  };
+  document.querySelectorAll('[data-ct]').forEach(x => x.oninput = () => diff(x.dataset.ct));
+  $('#cjf').onchange = e => { cj.from = e.target.value; loadCaja(); };
+  $('#cjgo').onclick = async () => {
+    if (lines.some((l, i) => l.exp > 0 && $(`[data-ct="${i}"]`).value === '')) return toast('Escribe el dinero contado en cada forma de pago');
+    if (!confirm('¿Cerrar la caja? El cierre queda guardado y el próximo período empieza ahora.')) return;
+    const out = lines.map((l, i) => { const v = $(`[data-ct="${i}"]`).value; return { method_id: l.id, name: l.name, currency: l.cur, sales: rnd(l.sales), abonos: rnd(l.abonos), expected: l.exp, counted: v === '' ? 0 : Number(v), diff: v === '' ? -l.exp : rnd(Number(v) - l.exp) }; });
+    await run(sb.from('cash_closings').insert({ from_at: fi, to_at: ti, lines: out, credit_usd: rnd(crUsd), note: $('#cjn').value.trim() || null }));
+    cj.from = ''; cj.view = 'cierres'; toast('Caja cerrada'); loadCaja();
+  };
+}
+
+async function cjCierres() {
+  const rows = await run(sb.from('cash_closings').select('*').order('to_at', { ascending: false }).limit(60));
+  $('#cjv').innerHTML = rows.map(c => {
+    const bad = c.lines.some(l => Math.abs(l.diff) >= 0.005);
+    return `<details class="cg"><summary><b>${fdt(c.from_at)} → ${fdt(c.to_at)}</b> <small style="color:var(--ink-muted)">${bad ? '⚠ con diferencia' : '✔ cuadró'}</small></summary>
+      <div class="sub">${c.lines.map(l => `<div class="rk"><div class="bd"><b>${esc(l.name)}</b><small style="display:block;color:var(--ink-muted)">Debía ${money(l.expected, l.currency)} · contó ${money(l.counted, l.currency)}</small></div>
+        <div class="vl ${Math.abs(l.diff) < 0.005 ? 'okc' : l.diff > 0 ? 'warnc' : 'lowc'}">${Math.abs(l.diff) < 0.005 ? 'Cuadra' : (l.diff > 0 ? 'Sobran ' : 'Faltan ') + money(Math.abs(l.diff), l.currency)}</div></div>`).join('') || '<p class="empty">Sin cobros</p>'}
+        ${Number(c.credit_usd) ? `<div class="hint">💳 Vendido a crédito: ${usd(c.credit_usd)}</div>` : ''}${c.note ? `<div class="hint">📝 ${esc(c.note)}</div>` : ''}</div></details>`;
+  }).join('') || '<p class="empty">Aún no hay cierres de caja</p>';
+}
+
+async function cjCreditos() {
+  const rows = await run(sb.from('credits').select('*, orders(number, total_usd, status, created_at), credit_payments(*)').order('created_at', { ascending: false }).limit(300));
+  const all = rows.filter(c => c.orders && c.orders.status !== 'cancelado').map(c => {
+    const paid = c.credit_payments.reduce((s, p) => s + Number(p.amount_usd), 0); return { ...c, paid, debt: rnd(c.orders.total_usd - paid) };
+  }), open = all.filter(c => !c.settled_at), list = cj.cf === 'abierto' ? open : all.filter(c => c.settled_at), today = dayKey(Date.now());
+  $('#cjv').innerHTML = `<div class="kpis"><div class="kpi wide"><small>Total por cobrar</small><b>${usd(open.reduce((s, c) => s + c.debt, 0))}</b><small style="margin-top:6px">${open.length} crédito${open.length === 1 ? '' : 's'} abierto${open.length === 1 ? '' : 's'}</small></div></div>
+    <div class="chips" style="padding-top:0">${[['abierto', 'Por cobrar'], ['pagado', 'Pagados']].map(([k, l]) => `<button class="schip ${cj.cf === k ? 'on' : ''}" data-cf="${k}">${l}</button>`).join('')}</div>
+    <p class="hint" style="color:#fff">Para dar un crédito, abre el pedido en la pestaña Pedidos y toca "Dar a crédito".</p>
+    ${list.map(c => {
+      const late = !c.settled_at && c.due_date && c.due_date < today, wa = c.phone ? 'https://wa.me/' + c.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(`Hola ${c.customer_name}, te recordamos que tienes un saldo pendiente de ${usd(c.debt)} en ${cfg.negocio || 'nuestro negocio'}. ¡Gracias!`) : '';
+      return `<details class="cg"><summary><div class="rk" style="border:0;padding:0"><div class="bd"><b>${esc(c.customer_name)}</b>
+          <small style="display:block;color:var(--ink-muted)">Pedido #${c.orders.number}${c.phone ? ' · ' + esc(c.phone) : ''}${c.id_number ? ' · ' + esc(c.id_number) : ''}</small>
+          ${c.due_date ? `<small class="${late ? 'lowc' : ''}" style="display:block">${late ? '⚠ Vencido: ' : 'Paga antes del '}${c.due_date}</small>` : ''}</div>
+        <div class="vl ${c.settled_at ? 'okc' : 'lowc'}">${c.settled_at ? 'Pagado' : 'Debe ' + usd(c.debt)}<small>de ${usd(c.orders.total_usd)}</small></div></div></summary>
+        <div class="sub">${c.note ? `<div class="hint">📝 ${esc(c.note)}</div>` : ''}
+          ${c.credit_payments.map(p => `<div class="rk"><div class="bd">Abono · ${fdt(p.created_at)}${p.note ? ' · ' + esc(p.note) : ''}</div><b>${usd(p.amount_usd)}<small style="display:block;font-weight:400">${money(p.amount, p.currency)}</small></b></div>`).join('')}
+          ${c.settled_at ? '' : `<div class="inline"><input type="number" step="any" min="0" inputmode="decimal" value="${c.debt}" data-au="${c.id}" placeholder="Monto en $">
+            <select data-am="${c.id}">${methods.filter(m => m.active).map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select></div>
+            <small data-aq="${c.id}" style="color:var(--ink-muted)"></small>
+            <div class="inline"><input placeholder="Nota (opcional)" data-an="${c.id}"><button class="btn small" data-ap2="${c.id}">Registrar abono</button></div>
+            <div class="inline">${wa ? `<a class="btn wa small" href="${wa}" target="_blank" rel="noopener">Recordar por WhatsApp</a>` : ''}
+              ${c.credit_payments.length ? '' : `<button class="btn danger small" data-rv="${c.order_id}">Anular crédito</button>`}</div>`}</div></details>`;
+    }).join('') || `<p class="empty">${cj.cf === 'abierto' ? 'No hay créditos por cobrar' : 'Aún no hay créditos pagados'}</p>`}`;
+  document.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { cj.cf = b.dataset.cf; cjCreditos(); });
+  const eq = id => { const m = methods.find(x => x.id === +$(`[data-am="${id}"]`).value), v = +$(`[data-au="${id}"]`).value || 0; $(`[data-aq="${id}"]`).textContent = m ? `= ${money(v * rateOf(m.currency, cfg), m.currency)}` : ''; };
+  document.querySelectorAll('[data-au]').forEach(x => { x.oninput = () => eq(x.dataset.au); eq(x.dataset.au); });
+  document.querySelectorAll('[data-am]').forEach(x => x.onchange = () => eq(x.dataset.am));
+  document.querySelectorAll('[data-ap2]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.ap2, v = +$(`[data-au="${id}"]`).value, m = methods.find(x => x.id === +$(`[data-am="${id}"]`).value);
+    if (!(v > 0)) return toast('Escribe el monto del abono'); if (!m) return toast('Elige la forma de pago');
+    await run(sb.rpc('pay_credit', { p_credit: +id, p_usd: v, p_method: m.id, p_amount: rnd(v * rateOf(m.currency, cfg)), p_note: $(`[data-an="${id}"]`).value }));
+    toast('Abono registrado'); bg(loadOrders); cjCreditos();
+  });
+  document.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Anular este crédito? El pedido volverá a quedar sin cobrar.')) return;
+    await run(sb.rpc('revoke_credit', { p_order: b.dataset.rv })); bg(loadOrders); cjCreditos();
+  });
+}
+
+// Formulario para dar un pedido a crédito (solo el dueño ve el botón; la base de datos también lo exige)
+function creditSheet(o) {
+  $('#tkPanel').innerHTML = `<button class="x2" data-close>×</button><h2>Dar a crédito</h2>
+    <p style="color:var(--ink-muted)">Pedido #${o.number} · <b>${usd(o.total_usd)}</b></p>
+    <label>Nombre de la persona</label><input id="crn" value="${o.delivery_type === 'mesa' ? '' : esc(o.customer_name)}">
+    <label>Teléfono / WhatsApp</label><input id="crp" type="tel" inputmode="tel" value="${o.phone !== '-' ? esc(o.phone) : ''}">
+    <label>Cédula o RIF (opcional)</label><input id="cri">
+    <label>Fecha límite de pago (opcional)</label><input id="crd" type="date">
+    <label>Nota (opcional)</label><input id="crt" placeholder="Ej: paga el viernes">
+    <div class="tkft"><button class="btn" id="crgo">Dar crédito por ${usd(o.total_usd)}</button></div>`;
+  $('#crgo').onclick = async () => {
+    const name = $('#crn').value.trim();
+    if (!name) return toast('Escribe el nombre de la persona');
+    await run(sb.rpc('grant_credit', { p_order: o.id, p_name: name, p_phone: $('#crp').value, p_id: $('#cri').value, p_due: $('#crd').value || null, p_note: $('#crt').value }));
+    tkClose(); toast('Crédito registrado'); loadOrders();
+  };
+  tkOpen();
+}
+
+// ---------- Excel (.xlsx) sin librerías ----------
+// hojas = [{ name, rows: [[encabezados], [fila]...] }]. Genera un .xlsx real con filtros y primera fila fija
+function xlsxBlob(sheets) {
+  const enc = new TextEncoder(), X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const col = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+  const cell = (v, r, c) => { const a = `r="${col(c)}${r}"${r === 1 ? ' s="1"' : ''}`; return typeof v === 'number' && isFinite(v) ? `<c ${a}><v>${v}</v></c>` : `<c ${a} t="inlineStr"><is><t>${X(v ?? '')}</t></is></c>`; };
+  const sheetXml = ({ rows }) => {
+    const n = rows[0].length, w = rows[0].map((_, c) => Math.min(48, Math.max(10, ...rows.map(r => String(r[c] ?? '').length + 2))));
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x, c) => `<col min="${c + 1}" max="${c + 1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cell(v, i + 1, c)).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${col(n - 1)}${rows.length}"/></worksheet>`;
+  };
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = [
+    ['[Content_Types].xml', `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${X(s.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `${head}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EAD3"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)])];
+  const T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = b => { let c = ~0; for (const v of b) c = T[(c ^ v) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const u16 = n => [n & 255, n >> 8 & 255], u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24 & 255];
+  const parts = [], cen = []; let off = 0;
+  for (const [name, str] of files) {
+    const nm = enc.encode(name), d = enc.encode(str), c = crc(d), m = [...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(nm.length), ...u16(0)];
+    parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...m]), nm, d);
+    cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...m, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+    off += 30 + nm.length + d.length;
+  }
+  const cd = cen.reduce((s, a) => s + a.length, 0);
+  return new Blob([...parts, ...cen, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cd), ...u32(off), 0, 0])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+async function saveFile(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  try { if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+}
+
 // ---------- Inventario ----------
 const inv = { ings: [], recs: [], prods: [], opts: [], view: 'stock', open: null, q: '', hk: 'todos', hi: '' };
 const UN = { unidad: 'unid.', g: 'g', kg: 'kg', ml: 'ml', l: 'L' };
@@ -1406,6 +1577,26 @@ function recList() {
   document.querySelectorAll('#ilist [data-rd]').forEach(b => b.onclick = async () => { await run(sb.from('recipes').delete().eq('id', b.dataset.rd)); loadInv(); });
 }
 
+// Excel del período: resumen, compras, todos los movimientos y el inventario actual
+async function exportInv() {
+  const [a, b] = salesRange(), fi = a.toISOString(), ti = b.toISOString(), N = x => Math.round(Number(x) * 1000) / 1000, d = x => new Date(x).toLocaleString('sv-SE').slice(0, 16);
+  let log = [];
+  for (let st = 0; ; st += 1000) {
+    const pg = await run(sb.from('ingredient_log').select('*, orders(number), ingredients(name)').gte('created_at', fi).lt('created_at', ti).order('created_at').range(st, st + 999));
+    log = log.concat(pg); if (pg.length < 1000) break;
+  }
+  const sum = await run(sb.rpc('ingredient_summary', { p_from: fi, p_to: ti }));
+  const blob = xlsxBlob([
+    { name: 'Resumen', rows: [['Ingrediente', 'Unidad', 'Había al inicio', 'Compras', 'Gastos', 'Ajustes', 'Debería quedar', 'Stock actual'],
+      ...sum.map(s => { const ini = N(s.stock - s.since_all); return [s.name, UN[s.unit], ini, N(s.bought), N(s.used), N(s.adjusted), N(ini + Number(s.bought) - Number(s.used) + Number(s.adjusted)), N(s.stock)]; })] },
+    { name: 'Compras', rows: [['Fecha', 'Ingrediente', 'Cantidad', 'Unidad', 'Nota'], ...log.filter(r => r.kind === 'compra').map(r => [d(r.created_at), r.ingredients?.name, N(r.qty), UN[r.unit], r.note || ''])] },
+    { name: 'Movimientos', rows: [['Fecha', 'Ingrediente', 'Tipo', 'Cantidad', 'Unidad', 'Quedó', 'Pedido', 'Nota'],
+      ...log.map(r => [d(r.created_at), r.ingredients?.name, HK[r.kind][1], N(r.qty), UN[r.unit], r.balance === null ? '' : N(r.balance), r.orders ? '#' + r.orders.number : '', r.note || ''])] },
+    { name: 'Inventario actual', rows: [['Ingrediente', 'Unidad', 'Stock', 'Aviso mínimo', 'Estado'],
+      ...inv.ings.map(i => [i.name, UN[i.unit], N(i.stock), N(i.min_stock), ({ out: 'Agotado', low: 'Por reponer' })[ingState(i)] || 'Bien'])] }]);
+  await saveFile(blob, `Inventario ${dayKey(a)} a ${dayKey(b - 1)}.xlsx`);
+}
+
 // Historial: compras, gastos y lo que debería quedar
 const HK = { compra: ['🛒', 'Compra'], venta: ['🍔', 'Gasto'], cancelacion: ['↩', 'Devuelto'], ajuste: ['⚙', 'Ajuste'] };
 const HF = { todos: null, compras: ['compra'], gastos: ['venta', 'cancelacion'], ajustes: ['ajuste'] };
@@ -1422,6 +1613,7 @@ async function loadHist() {
       <div class="f"><small style="color:var(--muted)">Hasta</small><input type="date" id="hto" value="${sto}"></div></div>` : ''}
     <div class="chips" style="padding-top:0">${[['todos', 'Todos'], ['compras', 'Compras'], ['gastos', 'Gastos'], ['ajustes', 'Ajustes']].map(([k, l]) => chip('data-hk', k, inv.hk, l)).join('')}</div>
     <select id="hi" style="margin-bottom:12px"><option value="">Todos los ingredientes</option>${inv.ings.map(i => `<option value="${i.id}" ${String(i.id) === inv.hi ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select>
+    <button class="btn ghost" id="hx" style="margin-bottom:12px">📥 Descargar Excel del período</button>
     <div class="cg"><b>Resumen del período</b><small style="display:block;color:var(--ink-muted);margin-bottom:6px">Había al inicio + compras − gastos ± ajustes = debería quedar</small>
       ${sum.filter(s => !inv.hi || String(s.id) === inv.hi).map(s => { const u = UN[s.unit], ini = Number(s.stock) - Number(s.since_all), fin = ini + Number(s.bought) - Number(s.used) + Number(s.adjusted);
         return `<div class="rk"><div class="bd"><b>${esc(s.name)}</b><small style="display:block;color:var(--ink-muted)">Inicio ${nq(ini)} · <span class="okc">+${nq(s.bought)}</span> · <span class="lowc">−${nq(s.used)}</span>${Number(s.adjusted) ? ` · ±${nq(s.adjusted)}` : ''}</small></div>
@@ -1435,6 +1627,7 @@ async function loadHist() {
   document.querySelectorAll('[data-hp]').forEach(x => x.onclick = () => { sp = x.dataset.hp; loadHist(); });
   document.querySelectorAll('[data-hk]').forEach(x => x.onclick = () => { inv.hk = x.dataset.hk; loadHist(); });
   $('#hi').onchange = e => { inv.hi = e.target.value; loadHist(); };
+  $('#hx').onclick = exportInv;
   if ($('#hf')) { $('#hf').onchange = e => { sfrom = e.target.value; loadHist(); }; $('#hto').onchange = e => { sto = e.target.value; loadHist(); }; }
 }
 
