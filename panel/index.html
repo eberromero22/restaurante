@@ -1323,7 +1323,7 @@ async function cjCierre() {
   const [paid, abonos, cred] = await Promise.all([
     run(sb.from('orders').select('*').eq('paid', true).eq('on_credit', false).neq('status', 'cancelado').gte('paid_at', fi).lt('paid_at', ti).limit(2000)),
     run(sb.from('credit_payments').select('*').gte('created_at', fi).lt('created_at', ti).limit(2000)),
-    run(sb.from('credits').select('created_at, orders(total_usd, status)').gte('created_at', fi).lt('created_at', ti))]);
+    run(sb.from('credits').select('created_at, amount_usd, orders(status)').gte('created_at', fi).lt('created_at', ti))]);
   const g = {}, ln = (id, m, cur) => g[id ?? 0] ??= { id, name: m?.name || 'Sin método', cur, n: 0, sales: 0, abonos: 0, usd: 0 };
   paid.forEach(o => {
     const m = methods.find(x => x.id === o.payment_method_id), cur = o.pay_currency || m?.currency || 'USD', l = ln(o.payment_method_id, m, cur);
@@ -1331,7 +1331,7 @@ async function cjCierre() {
   });
   abonos.forEach(a => { const l = ln(a.method_id, methods.find(x => x.id === a.method_id), a.currency); l.abonos += Number(a.amount); l.usd += Number(a.amount_usd); });
   const lines = Object.values(g).map(l => ({ ...l, exp: rnd(l.sales + l.abonos) })), totUsd = lines.reduce((s, l) => s + l.usd, 0);
-  const cr = cred.filter(c => c.orders?.status !== 'cancelado'), crUsd = cr.reduce((s, c) => s + Number(c.orders.total_usd), 0);
+  const cr = cred.filter(c => c.orders?.status !== 'cancelado'), crUsd = cr.reduce((s, c) => s + Number(c.amount_usd), 0);
   $('#cjv').innerHTML = `<div class="card"><b>Cierre de caja</b>
       <label>Contar desde</label><input type="datetime-local" id="cjf" value="${dtl(from)}">
       <small style="color:var(--ink-muted)">${last ? 'Desde el último cierre.' : 'Aún no has cerrado caja: se cuenta desde hoy a las 12:00 a. m.'} Hasta ahora: ${fdt(to)}</small></div>
@@ -1373,60 +1373,116 @@ async function cjCierres() {
   }).join('') || '<p class="empty">Aún no hay cierres de caja</p>';
 }
 
+// Créditos por cliente: cada cliente registrado tiene su deuda total, abonos que se descuentan de lo más viejo y su historial
 async function cjCreditos() {
-  const rows = await run(sb.from('credits').select('*, orders(number, total_usd, status, created_at), credit_payments(*)').order('created_at', { ascending: false }).limit(300));
-  const all = rows.filter(c => c.orders && c.orders.status !== 'cancelado').map(c => {
-    const paid = c.credit_payments.reduce((s, p) => s + Number(p.amount_usd), 0); return { ...c, paid, debt: rnd(c.orders.total_usd - paid) };
-  }), open = all.filter(c => !c.settled_at), list = cj.cf === 'abierto' ? open : all.filter(c => c.settled_at), today = dayKey(Date.now());
-  $('#cjv').innerHTML = `<div class="kpis"><div class="kpi wide"><small>Total por cobrar</small><b>${usd(open.reduce((s, c) => s + c.debt, 0))}</b><small style="margin-top:6px">${open.length} crédito${open.length === 1 ? '' : 's'} abierto${open.length === 1 ? '' : 's'}</small></div></div>
-    <div class="chips" style="padding-top:0">${[['abierto', 'Por cobrar'], ['pagado', 'Pagados']].map(([k, l]) => `<button class="schip ${cj.cf === k ? 'on' : ''}" data-cf="${k}">${l}</button>`).join('')}</div>
+  const [custs, credits, log] = await Promise.all([
+    run(sb.from('credit_customers').select('*').order('name')),
+    run(sb.from('credits').select('*, orders(number, status, created_at), credit_payments(*)').order('created_at').limit(1000)),
+    run(sb.from('credit_log').select('*').order('created_at', { ascending: false }).limit(1000))]);
+  const today = dayKey(Date.now()), sum = (l, k) => l.reduce((s, x) => s + Number(x[k]), 0);
+  const rows = custs.map(c => {
+    const cr = credits.filter(x => x.customer_id === c.id && x.orders?.status !== 'cancelado').map(x => { const paid = sum(x.credit_payments, 'amount_usd'); return { ...x, paid, owed: rnd(x.amount_usd - paid) }; });
+    const open = cr.filter(x => !x.settled_at);
+    return { ...c, all: cr, open, debt: rnd(sum(open, 'owed')), hist: log.filter(l => l.customer_id === c.id) };
+  }), total = sum(rows, 'debt'), list = cj.cf === 'abierto' ? rows.filter(r => r.debt > 0) : rows;
+  $('#cjv').innerHTML = `<div class="kpis"><div class="kpi wide"><small>Total por cobrar</small><b>${usd(total)}</b><small style="margin-top:6px">${rows.filter(r => r.debt > 0).length} cliente${rows.filter(r => r.debt > 0).length === 1 ? '' : 's'} con deuda</small></div></div>
+    <details class="newbox"><summary>＋ Nuevo cliente</summary>
+      <label>Nombre</label><input id="ncn"><label>Teléfono / WhatsApp</label><input id="ncp" type="tel" inputmode="tel">
+      <label>Cédula o RIF (opcional)</label><input id="nci"><label>Nota (opcional)</label><input id="ncx">
+      <button class="btn" style="margin:14px 0" id="ncAdd">Guardar cliente</button></details>
+    <div class="chips" style="padding-bottom:0">${[['abierto', 'Con deuda'], ['todos', 'Todos']].map(([k, l]) => `<button class="schip ${cj.cf === k ? 'on' : ''}" data-cf="${k}">${l}</button>`).join('')}</div>
     <p class="hint" style="color:#fff">Para dar un crédito, abre el pedido en la pestaña Pedidos y toca "Dar a crédito".</p>
     ${list.map(c => {
-      const late = !c.settled_at && c.due_date && c.due_date < today, wa = c.phone ? 'https://wa.me/' + c.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(`Hola ${c.customer_name}, te recordamos que tienes un saldo pendiente de ${usd(c.debt)} en ${cfg.negocio || 'nuestro negocio'}. ¡Gracias!`) : '';
-      return `<details class="cg"><summary><div class="rk" style="border:0;padding:0"><div class="bd"><b>${esc(c.customer_name)}</b>
-          <small style="display:block;color:var(--ink-muted)">Pedido #${c.orders.number}${c.phone ? ' · ' + esc(c.phone) : ''}${c.id_number ? ' · ' + esc(c.id_number) : ''}</small>
-          ${c.due_date ? `<small class="${late ? 'lowc' : ''}" style="display:block">${late ? '⚠ Vencido: ' : 'Paga antes del '}${c.due_date}</small>` : ''}</div>
-        <div class="vl ${c.settled_at ? 'okc' : 'lowc'}">${c.settled_at ? 'Pagado' : 'Debe ' + usd(c.debt)}<small>de ${usd(c.orders.total_usd)}</small></div></div></summary>
+      const late = c.open.some(x => x.due_date && x.due_date < today), wa = c.phone ? 'https://wa.me/' + c.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(`Hola ${c.name}, te recordamos que tienes un saldo pendiente de ${usd(c.debt)} en ${cfg.negocio || 'nuestro negocio'}. ¡Gracias!`) : '';
+      return `<details class="cg" data-cid="${c.id}" ${cj.open === c.id ? 'open' : ''}><summary><div class="rk" style="border:0;padding:0"><div class="bd"><b>${esc(c.name)}</b>
+          <small style="display:block;color:var(--ink-muted)">${[c.phone, c.id_number].filter(Boolean).map(esc).join(' · ') || 'Sin teléfono'}</small>
+          ${late ? '<small class="lowc" style="display:block">⚠ Tiene créditos vencidos</small>' : ''}</div>
+        <div class="vl ${c.debt > 0 ? 'lowc' : 'okc'}">${c.debt > 0 ? 'Debe ' + usd(c.debt) : 'Al día'}</div></div></summary>
         <div class="sub">${c.note ? `<div class="hint">📝 ${esc(c.note)}</div>` : ''}
-          ${c.credit_payments.map(p => `<div class="rk"><div class="bd">Abono · ${fdt(p.created_at)}${p.note ? ' · ' + esc(p.note) : ''}</div><b>${usd(p.amount_usd)}<small style="display:block;font-weight:400">${money(p.amount, p.currency)}</small></b></div>`).join('')}
-          ${c.settled_at ? '' : `<div class="inline"><input type="number" step="any" min="0" inputmode="decimal" value="${c.debt}" data-au="${c.id}" placeholder="Monto en $">
-            <select data-am="${c.id}">${methods.filter(m => m.active).map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select></div>
+          ${c.debt > 0 ? `<b>Abonar</b>
+            <div class="inline"><input type="number" step="any" min="0" inputmode="decimal" data-au="${c.id}" placeholder="Monto en $">
+              <select data-am="${c.id}">${methods.filter(m => m.active).map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select></div>
             <small data-aq="${c.id}" style="color:var(--ink-muted)"></small>
-            <div class="inline"><input placeholder="Nota (opcional)" data-an="${c.id}"><button class="btn small" data-ap2="${c.id}">Registrar abono</button></div>
-            <div class="inline">${wa ? `<a class="btn wa small" href="${wa}" target="_blank" rel="noopener">Recordar por WhatsApp</a>` : ''}
-              ${c.credit_payments.length ? '' : `<button class="btn danger small" data-rv="${c.order_id}">Anular crédito</button>`}</div>`}</div></details>`;
-    }).join('') || `<p class="empty">${cj.cf === 'abierto' ? 'No hay créditos por cobrar' : 'Aún no hay créditos pagados'}</p>`}`;
+            <div class="inline"><input placeholder="Nota (opcional)" data-an="${c.id}"><button class="btn small" data-ap2="${c.id}">Registrar abono</button><button class="btn ghost small" data-all="${c.id}:${c.debt}">Pagar todo</button></div>
+            <b style="display:block;margin-top:12px">Créditos abiertos</b>
+            ${c.open.map(x => `<div class="rk"><div class="bd">Pedido #${x.orders.number}<small style="display:block;color:var(--ink-muted)">${fdt(x.created_at)}${x.due_date ? ' · paga antes del ' + x.due_date : ''}${x.note ? ' · ' + esc(x.note) : ''}</small>
+              <small style="display:block">Total ${usd(x.amount_usd)}${x.paid ? ' · abonado ' + usd(x.paid) : ''}</small>
+              <span><button class="lnk" data-ec="${x.id}" data-v="${x.amount_usd}">✎ Editar monto</button>${x.credit_payments.length ? '' : ` <button class="lnk" data-rv="${x.order_id}">Anular</button>`}</span></div>
+              <b class="lowc">Debe ${usd(x.owed)}</b></div>`).join('')}` : ''}
+          <details style="margin-top:12px"><summary><b>Historial crediticio</b></summary>
+            ${c.hist.map(l => `<div class="rk"><div class="bd">${({ credito: '💳 Crédito', abono: '💵 Abono', ajuste: '✎ Ajuste' })[l.kind]}<small style="display:block;color:var(--ink-muted)">${fdt(l.created_at)}${l.note ? ' · ' + esc(l.note) : ''}</small></div>
+              <div class="vl ${Number(l.amount_usd) > 0 ? 'lowc' : 'okc'}">${Number(l.amount_usd) > 0 ? '+' : '−'}${usd(Math.abs(l.amount_usd))}<small>${l.balance === null ? '' : 'Debía ' + usd(l.balance)}</small></div></div>`).join('') || '<p class="empty" style="color:var(--ink-muted)">Sin movimientos</p>'}</details>
+          <details style="margin-top:12px"><summary><b>Datos del cliente</b></summary>
+            <div class="inline"><input value="${esc(c.name)}" data-cn="${c.id}" placeholder="Nombre"><input value="${esc(c.phone)}" data-cp="${c.id}" placeholder="Teléfono" type="tel"></div>
+            <div class="inline"><input value="${esc(c.id_number)}" data-ci="${c.id}" placeholder="Cédula o RIF"><input value="${esc(c.note)}" data-cx="${c.id}" placeholder="Nota"></div>
+            <div class="inline"><button class="btn small" data-cs="${c.id}">Guardar</button>${wa && c.debt > 0 ? `<a class="btn wa small" href="${wa}" target="_blank" rel="noopener">Recordar por WhatsApp</a>` : ''}<button class="btn danger small" data-cd="${c.id}" data-n="${c.all.length}">Borrar cliente</button></div></details>
+        </div></details>`;
+    }).join('') || `<p class="empty">${cj.cf === 'abierto' ? 'Nadie tiene deuda' : 'Aún no hay clientes registrados'}</p>`}`;
+  const g = (a, id) => $(`[data-${a}="${id}"]`), again = () => { bg(loadOrders); cjCreditos(); };
+  $('#cjv').addEventListener('toggle', e => { if (e.target.dataset.cid) cj.open = e.target.open ? +e.target.dataset.cid : null; }, true);
   document.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { cj.cf = b.dataset.cf; cjCreditos(); });
-  const eq = id => { const m = methods.find(x => x.id === +$(`[data-am="${id}"]`).value), v = +$(`[data-au="${id}"]`).value || 0; $(`[data-aq="${id}"]`).textContent = m ? `= ${money(v * rateOf(m.currency, cfg), m.currency)}` : ''; };
-  document.querySelectorAll('[data-au]').forEach(x => { x.oninput = () => eq(x.dataset.au); eq(x.dataset.au); });
+  $('#ncAdd').onclick = async () => {
+    const name = $('#ncn').value.trim();
+    if (!name) return toast('Escribe el nombre del cliente');
+    await run(sb.from('credit_customers').insert({ name, phone: $('#ncp').value.trim() || null, id_number: $('#nci').value.trim() || null, note: $('#ncx').value.trim() || null }));
+    toast('Cliente registrado'); cjCreditos();
+  };
+  const eq = id => { const m = methods.find(x => x.id === +g('am', id).value), v = +g('au', id).value || 0; g('aq', id).textContent = m && v ? `= ${money(v * rateOf(m.currency, cfg), m.currency)}` : ''; };
+  document.querySelectorAll('[data-au]').forEach(x => x.oninput = () => eq(x.dataset.au));
   document.querySelectorAll('[data-am]').forEach(x => x.onchange = () => eq(x.dataset.am));
+  document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const [id, v] = b.dataset.all.split(':'); g('au', id).value = v; eq(id); });
   document.querySelectorAll('[data-ap2]').forEach(b => b.onclick = async () => {
-    const id = b.dataset.ap2, v = +$(`[data-au="${id}"]`).value, m = methods.find(x => x.id === +$(`[data-am="${id}"]`).value);
+    const id = b.dataset.ap2, v = +g('au', id).value, m = methods.find(x => x.id === +g('am', id).value);
     if (!(v > 0)) return toast('Escribe el monto del abono'); if (!m) return toast('Elige la forma de pago');
-    await run(sb.rpc('pay_credit', { p_credit: +id, p_usd: v, p_method: m.id, p_amount: rnd(v * rateOf(m.currency, cfg)), p_note: $(`[data-an="${id}"]`).value }));
-    toast('Abono registrado'); bg(loadOrders); cjCreditos();
+    await run(sb.rpc('pay_customer_credit', { p_customer: +id, p_usd: v, p_method: m.id, p_amount: rnd(v * rateOf(m.currency, cfg)), p_note: g('an', id).value }));
+    toast('Abono registrado'); again();
+  });
+  document.querySelectorAll('[data-ec]').forEach(b => b.onclick = async () => {
+    const nv = prompt(`Monto actual: ${usd(b.dataset.v)}\nEscribe el monto nuevo en $:`, b.dataset.v);
+    if (nv === null) return;
+    const v = Number(String(nv).replace(',', '.'));
+    if (!(v > 0)) return toast('Monto inválido');
+    const why = prompt('Motivo del cambio (opcional):'); if (why === null) return;
+    await run(sb.rpc('edit_credit', { p_credit: +b.dataset.ec, p_amount: v, p_note: why })); toast('Monto editado'); again();
   });
   document.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Anular este crédito? El pedido volverá a quedar sin cobrar.')) return;
-    await run(sb.rpc('revoke_credit', { p_order: b.dataset.rv })); bg(loadOrders); cjCreditos();
+    await run(sb.rpc('revoke_credit', { p_order: b.dataset.rv })); again();
+  });
+  document.querySelectorAll('[data-cs]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.cs, name = g('cn', id).value.trim();
+    if (!name) return toast('El nombre no puede quedar vacío');
+    await run(sb.from('credit_customers').update({ name, phone: g('cp', id).value.trim() || null, id_number: g('ci', id).value.trim() || null, note: g('cx', id).value.trim() || null }).eq('id', id));
+    toast('Guardado'); cjCreditos();
+  });
+  document.querySelectorAll('[data-cd]').forEach(b => b.onclick = async () => {
+    if (+b.dataset.n) return toast('Este cliente ya tiene créditos y no se puede borrar');
+    if (!confirm('¿Borrar este cliente?')) return;
+    await run(sb.from('credit_customers').delete().eq('id', b.dataset.cd)); cjCreditos();
   });
 }
 
-// Formulario para dar un pedido a crédito (solo el dueño ve el botón; la base de datos también lo exige)
-function creditSheet(o) {
+// Formulario para dar un pedido a crédito: se elige un cliente registrado o se crea uno nuevo (solo el dueño ve el botón; la base de datos también lo exige)
+async function creditSheet(o) {
+  const custs = await run(sb.from('credit_customers').select('id,name,phone,id_number').order('name'));
+  const same = custs.find(c => o.delivery_type !== 'mesa' && c.name.toLowerCase() === String(o.customer_name).toLowerCase());
   $('#tkPanel').onchange = null;   // el panel de Tomar deja un aviso de cambios que cerraba esta ventana al salir de un campo
   $('#tkPanel').innerHTML = `<button class="x2" data-close>×</button><h2>Dar a crédito</h2>
     <p style="color:var(--ink-muted)">Pedido #${o.number} · <b>${usd(o.total_usd)}</b></p>
-    <label>Nombre de la persona</label><input id="crn" value="${o.delivery_type === 'mesa' ? '' : esc(o.customer_name)}">
-    <label>Teléfono / WhatsApp</label><input id="crp" type="tel" inputmode="tel" value="${o.phone !== '-' ? esc(o.phone) : ''}">
-    <label>Cédula o RIF (opcional)</label><input id="cri">
+    <label>Cliente</label><select id="crc"><option value="">— Elige un cliente —</option>${custs.map(c => `<option value="${c.id}" ${same?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="new" ${custs.length ? '' : 'selected'}>➕ Cliente nuevo</option></select>
+    <div id="crnew" ${custs.length ? 'hidden' : ''}>
+      <label>Nombre de la persona</label><input id="crn" value="${o.delivery_type === 'mesa' ? '' : esc(o.customer_name)}">
+      <label>Teléfono / WhatsApp</label><input id="crp" type="tel" inputmode="tel" value="${o.phone !== '-' ? esc(o.phone) : ''}">
+      <label>Cédula o RIF (opcional)</label><input id="cri"></div>
     <label>Fecha límite de pago (opcional)</label><input id="crd" type="date">
     <label>Nota (opcional)</label><input id="crt" placeholder="Ej: paga el viernes">
     <div class="tkft"><button class="btn" id="crgo">Dar crédito por ${usd(o.total_usd)}</button></div>`;
+  $('#crc').onchange = e => { $('#crnew').hidden = e.target.value !== 'new'; };
   $('#crgo').onclick = async () => {
-    const name = $('#crn').value.trim();
-    if (!name) return toast('Escribe el nombre de la persona');
-    await run(sb.rpc('grant_credit', { p_order: o.id, p_name: name, p_phone: $('#crp').value, p_id: $('#cri').value, p_due: $('#crd').value || null, p_note: $('#crt').value }));
+    const v = $('#crc').value, name = $('#crn').value.trim();
+    if (!v) return toast('Elige un cliente');
+    if (v === 'new' && !name) return toast('Escribe el nombre de la persona');
+    await run(sb.rpc('grant_credit', { p_order: o.id, p_customer: v === 'new' ? null : +v, p_name: v === 'new' ? name : null, p_phone: v === 'new' ? $('#crp').value : null, p_id: v === 'new' ? $('#cri').value : null, p_due: $('#crd').value || null, p_note: $('#crt').value }));
     tkClose(); toast('Crédito registrado'); loadOrders();
   };
   tkOpen();
