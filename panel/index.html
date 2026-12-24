@@ -1414,6 +1414,7 @@ async function cjCreditos() {
 
 // Formulario para dar un pedido a crédito (solo el dueño ve el botón; la base de datos también lo exige)
 function creditSheet(o) {
+  $('#tkPanel').onchange = null;   // el panel de Tomar deja un aviso de cambios que cerraba esta ventana al salir de un campo
   $('#tkPanel').innerHTML = `<button class="x2" data-close>×</button><h2>Dar a crédito</h2>
     <p style="color:var(--ink-muted)">Pedido #${o.number} · <b>${usd(o.total_usd)}</b></p>
     <label>Nombre de la persona</label><input id="crn" value="${o.delivery_type === 'mesa' ? '' : esc(o.customer_name)}">
