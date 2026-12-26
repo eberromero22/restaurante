@@ -756,7 +756,8 @@ async function ticketCanvas(o, kind) {
     const dash = () => { y += 4; c.fillStyle = '#000'; for (let x = 0; x < TW; x += 10) c.fillRect(x, y, 6, 2); y += 16; };
     const row = (left, right, size, weight, lineH) => {   // texto a la izquierda y monto a la derecha
       font(size, weight); const rw = right ? c.measureText(right).width + 10 : 0;
-      wrap(left, TW - rw, size, weight).forEach((l, k) => { t(l, 0, y + size + k * lineH, size, weight); if (k === 0 && right) t(right, TW, y + size, size, weight, 'right'); y += lineH; });
+      const y0 = y;
+      wrap(left, TW - rw, size, weight).forEach((l, k) => { t(l, 0, y0 + size + k * lineH, size, weight); if (k === 0 && right) t(right, TW, y0 + size, size, weight, 'right'); y += lineH; });
     };
     c.fillStyle = '#fff'; c.fillRect(0, 0, TW, 6000);
     y = 6;
