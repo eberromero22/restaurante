@@ -484,7 +484,7 @@ function card(o) {
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
     ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}
     <div class="tot"><span>Total</span><b>${usd(o.total_usd)}<small>${bs(o.total_usd, Number(o.rate_bs) || rate)}</small></b></div>
-    ${+o.delivery_fee ? `<div class="ln">Incluye delivery: <b>${usd(o.delivery_fee)}</b></div>` : ''}
+    ${+o.delivery_fee ? `<div class="ln">Incluye delivery${o.delivery_zone ? ' (' + esc(o.delivery_zone) + ')' : ''}: <b>${usd(o.delivery_fee)}</b></div>` : ''}
     <div class="ln">A pagar con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
     <div class="acts">
       ${next ? `<button class="btn main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
@@ -566,7 +566,7 @@ async function invoiceImage(o) {
       if (extra) for (const l of wrap(extra, W - 2 * P - 290, 19, 400)) { y += 28; t(l, P + 100, y, 19, 400, '#7a867a'); }
       y += 22; rule(y);
     }
-    if (+o.delivery_fee) { y += 42; t('Delivery', P + 100, y, 24, 700, '#1c2a1c'); t(usd(o.delivery_fee), W - P - 18, y, 24, 700, '#1c2a1c', 'right'); y += 22; rule(y); }
+    if (+o.delivery_fee) { y += 42; t('Delivery' + (o.delivery_zone ? ' · ' + o.delivery_zone : ''), P + 100, y, 24, 700, '#1c2a1c'); t(usd(o.delivery_fee), W - P - 18, y, 24, 700, '#1c2a1c', 'right'); y += 22; rule(y); }
     y += 36;
     c.fillStyle = '#f3f6f1'; c.beginPath(); c.roundRect(P, y, W - 2 * P, 170, 18); c.fill();
     t('TOTAL', P + 28, y + 62, 24, 700, '#4b5a4b'); t(usd(o.total_usd), W - P - 28, y + 66, 50, 800, ink, 'right');
@@ -793,7 +793,7 @@ async function ticketCanvas(o, kind) {
       if (i.options.length) for (const l of wrap(i.options.join(', '), TW - 20, 18, 400)) { t(l, 20, y + 16, 18, 400); y += 21; }
       y += 6;
     }
-    if (+o.delivery_fee) row('Delivery', usd(o.delivery_fee), 22, 700, 26);
+    if (+o.delivery_fee) row('Delivery' + (o.delivery_zone ? ' · ' + o.delivery_zone : ''), usd(o.delivery_fee), 22, 700, 26);
     dash();
     t('TOTAL', 0, y + 28, 24, 800); t(usd(o.total_usd), TW, y + 30, 32, 800, 'right'); y += 42;
     t(bs(o.total_usd, bsRate), TW, y + 20, 22, 700, 'right'); y += 26;
@@ -1012,8 +1012,8 @@ async function loadPromos() {
 
 // ---------- Ajustes ----------
 let sview = '', hoursData = [];
-const SG = [['negocio', '🏪', 'Negocio', 'Nombre, WhatsApp y delivery'], ['apariencia', '🎨', 'Apariencia', 'Temas y colores'],
-  ['pagos', '💱', 'Tasas y pagos', 'Tasa en Bs y métodos de pago'], ['horario', '🕒', 'Horario', 'Días y horas de atención'],
+const SG = [['negocio', '🏪', 'Negocio', 'Nombre, WhatsApp y enlace'], ['apariencia', '🎨', 'Apariencia', 'Temas y colores'],
+  ['pagos', '💱', 'Tasas y pagos', 'Tasa en Bs y métodos de pago'], ['zonas', '🛵', 'Zonas de delivery', 'Precio por zona'], ['horario', '🕒', 'Horario', 'Días y horas de atención'],
   ['impresora', '🖨', 'Impresora', 'Comandas y recibos'], ['equipo', '👥', 'Equipo', 'Dueños y empleados'], ['cuenta', '🔐', 'Cuenta', 'Contraseña y sesión']];
 const EMP_SG = ['cuenta'];
 
@@ -1065,7 +1065,7 @@ async function loadSettingsTab() {
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sview = b.dataset.sg; window.scrollTo(0, 0); loadSettingsTab(); });
   $('#sback').hidden = items.length === 1;
   $('#sback').onclick = () => { sview = ''; loadSettingsTab(); };
-  if (sview) ({ negocio: gNegocio, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, equipo: gEquipo, cuenta: gCuenta })[sview]();
+  if (sview) ({ negocio: gNegocio, zonas: gZonas, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, equipo: gEquipo, cuenta: gCuenta })[sview]();
 }
 
 function gNegocio() {
@@ -1074,7 +1074,6 @@ function gNegocio() {
     <label>Eslogan (opcional)</label><input id="ss" value="${esc(cfg.slogan)}">
     <label>Mensaje de temporada del catálogo (opcional)</label><input id="sd" value="${esc(cfg.cat_deco)}" placeholder="Ej: 🎃 ¡Feliz Halloween! 🎃">
     <label>WhatsApp del negocio (solo números). Colocar +58 o el código del país registrado del WhatsApp</label><input id="sw" value="${esc(cfg.whatsapp)}">
-    <label>Costo del delivery (USD). Se suma solo a los pedidos con delivery</label><input id="sf" type="number" step="0.01" min="0" value="${esc(cfg.delivery_fee || 0)}">
     <label>Link del catálogo (para enviar el seguimiento por WhatsApp)</label><input id="su" type="url" placeholder="https://..." value="${esc(cfg.catalogo_url)}">
     <button class="btn" style="margin-top:16px" id="saveS">Guardar</button></div>`;
   $('#saveS').onclick = async () => {
@@ -1085,10 +1084,48 @@ function gNegocio() {
       { key: 'slogan', value: $('#ss').value.trim() },
       { key: 'cat_deco', value: $('#sd').value.trim() },
       { key: 'whatsapp', value: $('#sw').value.replace(/\D/g, '') },
-      { key: 'delivery_fee', value: String(Math.max(0, +$('#sf').value || 0)) },
       { key: 'catalogo_url', value: url }]));
     toast('Guardado'); loadSettingsTab();
   };
+}
+
+async function gZonas() {
+  const zs = await run(sb.from('delivery_zones').select('*').order('position').order('id'));
+  $('#sg').innerHTML = `<div class="card"><b>Zonas de delivery</b>
+    <p class="muted" style="font-size:13px;margin:4px 0 10px">Cada zona tiene su precio. Tus clientes y tus empleados la eligen al pedir delivery. Pon el precio en 0 para delivery gratis.</p>
+    ${zs.map(z => `<div class="cg" data-z="${z.id}" style="margin-bottom:10px">
+      <div class="inline"><div style="flex:2"><label>Zona</label><input data-f="name" value="${esc(z.name)}"></div>
+        <div style="flex:1"><label>USD</label><input data-f="fee_usd" type="number" step="0.01" min="0" value="${z.fee_usd}"></div></div>
+      <div class="inline" style="align-items:center;justify-content:space-between;margin-top:8px">
+        <label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-f="active" ${z.active ? 'checked' : ''} style="width:auto;margin:0"> Activa</label>
+        <button class="btn ghost" data-zdel="${z.id}" style="flex:none">🗑 Borrar</button></div></div>`).join('') || '<p class="muted">Aún no hay zonas.</p>'}
+    <button class="btn" id="zsave" style="margin-top:8px"${zs.length ? '' : ' hidden'}>Guardar cambios</button></div>
+    <div class="card"><b>Agregar zona</b>
+      <label>Nombre de la zona</label><input id="zn" placeholder="Ej: Centro">
+      <label>Precio (USD)</label><input id="zf" type="number" step="0.01" min="0" value="0">
+      <button class="btn" id="zadd" style="margin-top:12px">Agregar</button></div>
+    <div class="card"><b>Costo único (respaldo)</b>
+      <p class="muted" style="font-size:13px;margin:4px 0 0">Se usa solo si no hay ninguna zona activa.</p>
+      <label>Costo del delivery (USD)</label><input id="sf" type="number" step="0.01" min="0" value="${esc(cfg.delivery_fee || 0)}">
+      <button class="btn" id="zfee" style="margin-top:12px">Guardar</button></div>`;
+  $('#zadd').onclick = async () => {
+    const name = $('#zn').value.trim(), fee = +$('#zf').value;
+    if (!name) return toast('Escribe el nombre de la zona');
+    if (!(fee >= 0)) return toast('El precio no es válido');
+    await run(sb.from('delivery_zones').insert({ name, fee_usd: fee, position: zs.length })); toast('Zona agregada'); gZonas();
+  };
+  $('#zsave').onclick = async () => {
+    const rows = [...document.querySelectorAll('[data-z]')].map(r => ({ id: +r.dataset.z, name: r.querySelector('[data-f=name]').value.trim(),
+      fee_usd: +r.querySelector('[data-f=fee_usd]').value, active: r.querySelector('[data-f=active]').checked }));
+    if (rows.some(r => !r.name || !(r.fee_usd >= 0))) return toast('Revisa los nombres y precios');
+    for (const r of rows) await run(sb.from('delivery_zones').update({ name: r.name, fee_usd: r.fee_usd, active: r.active }).eq('id', r.id));
+    toast('Guardado'); gZonas();
+  };
+  document.querySelectorAll('[data-zdel]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Borrar esta zona? Los pedidos anteriores conservan su precio.')) return;
+    await run(sb.from('delivery_zones').delete().eq('id', +b.dataset.zdel)); gZonas();
+  });
+  $('#zfee').onclick = async () => { await run(sb.from('settings').upsert([{ key: 'delivery_fee', value: String(Math.max(0, +$('#sf').value || 0)) }])); toast('Guardado'); loadSettingsTab(); };
 }
 
 function gApariencia() {
@@ -1689,7 +1726,7 @@ async function loadHist() {
 }
 
 // ---------- Tomar pedido (mesa, retiro o delivery) ----------
-const tk = { cats: [], prods: [], opts: [], dow: 0, cart: [], cat: 0, q: '' };
+const tk = { cats: [], prods: [], opts: [], zones: [], dow: 0, cart: [], cat: 0, q: '' };
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const tkOff = p => !p.available || p.stock === 0 || (p.days && !p.days.includes(tk.dow));
 const tkTotal = () => tk.cart.reduce((s, l) => s + l.unit * l.qty, 0);
@@ -1698,10 +1735,11 @@ const tkOpen = () => $('#tkSheet').classList.add('open');
 $('#tkSheet').onclick = e => { if (e.target.id === 'tkSheet' || e.target.dataset.close !== undefined) tkClose(); };
 
 async function loadTake() {
-  const [cats, prods, opts, [st]] = await Promise.all([
+  const [cats, prods, opts, [st], zones] = await Promise.all([
     run(sb.from('categories').select('*').order('position')), run(sb.from('products').select('*').order('name')),
-    run(sb.from('product_options').select('*')), run(sb.rpc('store_state'))]);
-  Object.assign(tk, { cats, prods, opts, dow: st.dow });
+    run(sb.from('product_options').select('*')), run(sb.rpc('store_state')),
+    run(sb.from('delivery_zones').select('*').eq('active', true).order('position').order('id'))]);
+  Object.assign(tk, { cats, prods, opts, zones, dow: st.dow });
   $('#take').innerHTML = `<input id="tq" type="search" placeholder="Buscar plato" value="${esc(tk.q)}">
     <div class="ctiles">${[{ id: 0, name: 'Todo' }, ...cats].map(c => { const im = prods.find(p => p.category_id === c.id && p.image_url)?.image_url;
       return `<button class="ctile ${tk.cat === c.id ? 'on' : ''}" data-tc="${c.id}"><span class="ci">${im ? `<img src="${esc(im.replace(/\.jpg$/, '-t.jpg'))}" alt="" onerror="this.onerror=null;this.src='${esc(im)}'">` : '🍽'}</span><span class="cn">${esc(c.name)}</span></button>`; }).join('')}</div>
@@ -1751,18 +1789,19 @@ function tkOrder() {
     <div id="tmesa"><label>Número de mesa</label><input id="tmn" placeholder="Ej: 5"></div>
     <div id="tcli"><label>Nombre del cliente</label><input id="tcn">
       <label>WhatsApp (opcional): código y número</label><div class="two"><input id="tcc" value="+58" inputmode="tel"><input id="tph" type="tel" inputmode="tel" placeholder="414 1234567"></div></div>
-    <div id="tadr"><label>Dirección</label><input id="tad"></div>
+    <div id="tadr"><label>Dirección</label><input id="tad">${tk.zones.length ? `<label>Zona de delivery</label><select id="tzn"><option value="">Elige la zona</option>${tk.zones.map(z => `<option value="${z.id}">${esc(z.name)} — ${usd(z.fee_usd)}</option>`).join('')}</select>` : ''}</div>
     <label>Forma de pago</label><select id="tpm">${act.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select>
     <label>Notas del pedido</label><input id="tnt" placeholder="Opcional">
     <div class="tkft"><button class="btn" id="tsend"></button></div>`;
   const type = () => $('[name="tt"]:checked').value;
   const sync = () => {
     if (!tk.cart.length) { tkClose(); return tkBar(); }
-    const fee = type() === 'delivery' ? Number(cfg.delivery_fee) || 0 : 0, tot = tkTotal() + fee;
+    const zone = tk.zones.find(z => z.id === +($('#tzn')?.value || 0));
+    const fee = type() !== 'delivery' ? 0 : tk.zones.length ? Number(zone?.fee_usd) || 0 : Number(cfg.delivery_fee) || 0, tot = tkTotal() + fee;
     $('#tmesa').hidden = type() !== 'mesa'; $('#tcli').hidden = type() === 'mesa'; $('#tadr').hidden = type() !== 'delivery';
     $('#tli').innerHTML = tk.cart.map((l, i) => `<div class="ln2"><div class="qty2"><button data-td="${i}">−</button><b>${l.qty}</b><button data-ti="${i}">+</button></div>
       <div class="nm"><b>${esc(l.p.name)}</b><small>${esc([...l.options.map(id => tk.opts.find(o => o.id === id).name), l.note].filter(Boolean).join(' · '))}</small></div><b>${usd(l.unit * l.qty)}</b></div>`).join('')
-      + (fee ? `<div class="ln2"><div class="nm"><b>Delivery</b></div><b>${usd(fee)}</b></div>` : '')
+      + (fee ? `<div class="ln2"><div class="nm"><b>Delivery${zone ? ' · ' + esc(zone.name) : ''}</b></div><b>${usd(fee)}</b></div>` : '')
       + `<div class="sum2"><span>Total</span><span>${usd(tot)} · ${bs(tot, rate)}</span></div>`;
     $('#tsend').textContent = `Enviar a cocina · ${usd(tot)}`;
     document.querySelectorAll('[data-td]').forEach(b => b.onclick = () => { const l = tk.cart[+b.dataset.td]; if (--l.qty < 1) tk.cart.splice(+b.dataset.td, 1); sync(); tkBar(); });
@@ -1775,6 +1814,7 @@ function tkOrder() {
     if (type() === 'mesa' && !mesa) return toast('Escribe el número de mesa');
     if (type() !== 'mesa' && !name) return toast('Escribe el nombre del cliente');
     if (type() === 'delivery' && !addr) return toast('Escribe la dirección');
+    if (type() === 'delivery' && tk.zones.length && !$('#tzn').value) return toast('Elige la zona de delivery');
     if (num && num.length < 6) return toast('El teléfono no es válido');
     if (!$('#tpm').value) return toast('No hay formas de pago activas');
     $('#tsend').disabled = true;
@@ -1782,7 +1822,7 @@ function tkOrder() {
       await run(sb.rpc('create_order', {
         p_name: type() === 'mesa' ? 'Mesa ' + mesa : name, p_phone: num ? '+' + code + num : '-', p_type: type(),
         p_address: type() === 'delivery' ? addr : null, p_notes: $('#tnt').value.trim() || null, p_method: +$('#tpm').value,
-        p_ref: null, p_receipt: null, p_table: type() === 'mesa' ? mesa : null,
+        p_ref: null, p_receipt: null, p_table: type() === 'mesa' ? mesa : null, p_zone: type() === 'delivery' && tk.zones.length ? +$('#tzn').value : null,
         p_items: tk.cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
       }));
       tk.cart = []; tkClose(); toast('Pedido enviado a cocina'); bg(loadOrders); loadTake();
