@@ -201,7 +201,7 @@
 <script src="../shared/config.js"></script>
 <script src="../shared/common.js"></script>
 <script>
-let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], hours = [], st = {}, closedMsg = '', cart = [], query = '', popIds = [], rcFile = null;
+let cfg = {}, rate = 1, cats = [], prods = [], opts = [], methods = [], promos = [], hours = [], st = {}, closedMsg = '', cart = [], query = '', popIds = [], rcFile = null, zones = [];
 // Los pedidos del cliente se recuerdan en su aparato (máximo 5) para que pueda volver a seguirlos
 const myOrders = () => { try { return JSON.parse(localStorage.getItem('mis_pedidos')) || []; } catch { return []; } };
 const saveOrder = id => { try { localStorage.setItem('mis_pedidos', JSON.stringify([id, ...myOrders().filter(x => x !== id)].slice(0, 5))); } catch { /* sin almacenamiento */ } };
@@ -215,7 +215,7 @@ const tagOf = p => !p.available || p.stock === 0 ? 'Agotado'
 const isOff = p => !!tagOf(p) || !st.is_open;
 
 async function loadMenu() {
-  [cats, prods, opts, methods, promos, hours, [st], popIds] = await Promise.all([
+  [cats, prods, opts, methods, promos, hours, [st], popIds, zones] = await Promise.all([
     run(sb.from('categories').select('*').order('position')),
     run(sb.from('products').select('*').order('name')),
     run(sb.from('product_options').select('*')),
@@ -223,7 +223,8 @@ async function loadMenu() {
     run(sb.from('promos').select('*').order('id')),
     run(sb.from('business_hours').select('*')),
     run(sb.rpc('store_state')),
-    sb.rpc('popular_products').then(r => (r.data || []).map(x => x.product_id))
+    sb.rpc('popular_products').then(r => (r.data || []).map(x => x.product_id)),
+    run(sb.from('delivery_zones').select('*').eq('active', true).order('position').order('id'))
   ]);
   const h = hours.find(x => x.day === st.dow);
   closedMsg = st.is_open ? '' : !h || !h.enabled ? 'Hoy no abrimos'
@@ -326,7 +327,8 @@ function openProduct(id) {
 const cartTotal = () => cart.reduce((s, l) => s + l.unit * l.qty, 0);
 const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
 // El delivery se suma solo si el cliente eligió Delivery (el servidor vuelve a calcularlo)
-const fee = () => document.querySelector('[name="dt"]:checked')?.value === 'delivery' ? Number(cfg.delivery_fee) || 0 : 0;
+const zoneSel = () => zones.find(z => z.id === +($('#cz')?.value || 0));
+const fee = () => document.querySelector('[name="dt"]:checked')?.value !== 'delivery' ? 0 : zones.length ? Number(zoneSel()?.fee_usd) || 0 : Number(cfg.delivery_fee) || 0;
 const grand = () => cartTotal() + fee();
 
 function renderCartBar() {
@@ -340,7 +342,7 @@ function renderCartItems() {
     const names = l.options.map(id => opts.find(o => o.id === id).name).join(', ');
     return `<div class="line"><div class="qty"><button data-d="${i}" aria-label="Menos">−</button><b>${l.qty}</b><button data-i="${i}" aria-label="Más">+</button></div>
       <div class="nm"><b>${esc(l.p.name)}</b><small>${esc(names)}${l.note ? (names ? ' · ' : '') + esc(l.note) : ''}</small></div><b>${usd(l.unit * l.qty)}</b></div>`;
-  }).join('') + (fee() ? `<div class="trow"><span>Delivery</span><span>${usd(fee())}</span></div>` : '')
+  }).join('') + (fee() ? `<div class="trow"><span>Delivery${zoneSel() ? ' · ' + esc(zoneSel().name) : ''}</span><span>${usd(fee())}</span></div>` : '')
     + `<div class="sum"><span>Total</span><span>${usd(grand())} · ${bs(grand(), rate)}</span></div>`;
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.d]; if (--l.qty < 1) cart.splice(+b.dataset.d, 1); renderCartItems(); renderCartBar(); });
   document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { cart[+b.dataset.i].qty = Math.min(50, cart[+b.dataset.i].qty + 1); renderCartItems(); renderCartBar(); });
@@ -378,7 +380,7 @@ function openCart() {
       <div class="sec"><h3>Entrega</h3>
         <div class="seg"><label><input type="radio" name="dt" value="delivery" checked><span>🛵 Delivery</span></label>
           <label><input type="radio" name="dt" value="retiro"><span>🏪 Retiro</span></label></div>
-        <div id="addrBox"><label>Dirección</label><input id="ca" autocomplete="street-address"></div></div>
+        <div id="addrBox"><label>Dirección</label><input id="ca" autocomplete="street-address">${zones.length ? `<label>Zona de delivery</label><select id="cz"><option value="">Elige tu zona</option>${zones.map(z => `<option value="${z.id}">${esc(z.name)} — ${usd(z.fee_usd)}</option>`).join('')}</select>` : ''}</div></div>
       <div class="sec"><h3>Pago</h3>
         ${methods.map((m, i) => `<label class="pm"><span>${esc(m.name)} <small style="color:var(--sub);font-weight:500">${esc(m.currency)}</small></span><input type="radio" name="pm" value="${m.id}" ${i === 0 ? 'checked' : ''}></label>`).join('')}
         <div class="paybox" id="payBox"></div>
@@ -391,7 +393,7 @@ function openCart() {
     </div></div>
     <div class="foot"><button class="btn" id="send"></button></div>`;
   rcFile = null;
-  $('#cartPanel').onchange = e => e.target.name === 'dt' ? renderCartItems() : syncPay(); syncPay();
+  $('#cartPanel').onchange = e => e.target.name === 'dt' || e.target.id === 'cz' ? renderCartItems() : syncPay(); syncPay();
   $('#rc').onchange = e => {
     rcFile = e.target.files[0] || null;
     $('#rcImg').hidden = !rcFile; if (rcFile) $('#rcImg').src = URL.createObjectURL(rcFile);
@@ -409,6 +411,7 @@ async function submit() {
   if (!name || !code || num.length < 6) return toast('Escribe tu nombre, el código de país y tu teléfono');
   const phone = '+' + code + num;
   if (type === 'delivery' && !addr) return toast('Escribe tu dirección');
+  if (type === 'delivery' && zones.length && !$('#cz').value) return toast('Elige tu zona de delivery');
   if (method.requires_reference && !ref) return toast('Escribe la referencia del pago');
   if (method.requires_receipt && !rcFile) return toast('Adjunta el comprobante de pago');
   $('#send').disabled = true;
@@ -421,7 +424,7 @@ async function submit() {
     }
     const id = await run(sb.rpc('create_order', {
       p_name: name, p_phone: phone, p_type: type, p_address: type === 'delivery' ? addr : null,
-      p_notes: $('#cx').value.trim() || null, p_method: method.id, p_ref: ref || null, p_receipt: receipt,
+      p_notes: $('#cx').value.trim() || null, p_method: method.id, p_ref: ref || null, p_receipt: receipt, p_zone: type === 'delivery' && zones.length ? +$('#cz').value : null,
       p_items: cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
     }));
     cart = [];
@@ -459,7 +462,7 @@ async function renderTrack() {
       ${o.delivery_type === 'delivery' ? `<p style="margin-top:16px">🛵 ${o.status === 'en_camino' ? '<b>Va en camino a:</b>' : 'Entrega en:'} ${esc(o.address)}</p>` : ''}</div>
     <div class="tcard"><b>Resumen</b>
       ${o.items.map(i => `<div class="trow"><span>${i.qty}× ${esc(i.name)}<br><small style="color:var(--sub)">${esc(i.options.join(', '))}</small></span><span>${usd(i.unit_usd * i.qty)}</span></div>`).join('')}
-      ${+o.delivery_fee ? `<div class="trow"><span>Delivery</span><span>${usd(o.delivery_fee)}</span></div>` : ''}
+      ${+o.delivery_fee ? `<div class="trow"><span>Delivery${o.delivery_zone ? ' · ' + esc(o.delivery_zone) : ''}</span><span>${usd(o.delivery_fee)}</span></div>` : ''}
       <div class="sum"><span>Total</span><span>${usd(o.total_usd)} · ${bs(o.total_usd, rate)}</span></div></div>
     ${cfg.whatsapp ? `<a class="btn ghost" style="display:flex;margin-top:16px;text-decoration:none" href="https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}">Enviar copia por WhatsApp</a>` : ''}
     ${back}`;
