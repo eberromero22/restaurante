@@ -1,4 +1,4 @@
-const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, window.SB_OPTS);   // SB_OPTS solo existe en el panel (modo sin conexión)
 const $ = s => document.querySelector(s);
 const usd = n => '$' + Number(n).toFixed(2);
 const fmt = n => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
