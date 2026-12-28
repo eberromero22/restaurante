@@ -19,6 +19,10 @@
   .top img { width: 42px; height: 42px; }
   .top h1 { font-size: 19px; font-weight: 800; }
   .top .btn { min-height: 40px; padding: 0 16px; }
+  .net { flex: none; display: flex; align-items: center; gap: 5px; background: none; border: 0; padding: 8px 4px; color: var(--text); font-size: 13px; font-weight: 800; }
+  .net i { width: 16px; height: 16px; border-radius: 50%; background: #8d948d; border: 2px solid #fff; }
+  .net.on i { background: #2fe06a; }
+  .net b { background: var(--accent); color: var(--accent-text); border-radius: 10px; padding: 1px 7px; }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; overflow-x: auto; scrollbar-width: none; background: #fff; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 12px rgba(0, 0, 0, .18); }
   .tab { min-width: 64px; flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 8px; background: none; border: 0; color: var(--ink-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
   .tab .ic { display: flex; padding: 4px 12px; border-radius: 99px; }
@@ -266,7 +270,7 @@
 </div>
 
 <div id="app" hidden>
-  <header class="top"><img src="../shared/logo.png" alt=""><div class="ttl"><h1 id="tn">Panel</h1><button class="rt" id="rt"></button></div><button class="btn ghost" id="out">Salir</button></header>
+  <header class="top"><img src="../shared/logo.png" alt=""><div class="ttl"><h1 id="tn">Panel</h1><button class="rt" id="rt"></button></div><button class="net" id="net" aria-label="Estado de la conexión"><i></i><b hidden></b></button><button class="btn ghost" id="out">Salir</button></header>
   <section id="orders"><div id="stchips"></div><div id="olist"></div></section>
   <section id="take" hidden></section>
   <section id="sales" hidden></section>
@@ -296,6 +300,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0"></script>
 <script src="../shared/config.js"></script>
+<script src="../shared/offline.js"></script>
 <script src="../shared/common.js"></script>
 <script src="../shared/themes.js"></script>
 <script>
@@ -325,7 +330,11 @@ $('#go').onclick = async () => {
   if (error) return toast('Correo o contraseña incorrectos');
   start();
 };
-$('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('#out').onclick = async () => {
+  if (OFF.pending()) return toast(`Hay ${OFF.pending()} pedido(s) sin enviar. Espera a que vuelva el internet antes de salir.`);
+  if (!OFF.up) return toast('Para cerrar sesión necesitas conexión a internet');
+  await sb.auth.signOut(); OFF.clear(); location.reload();
+};
 // Los navegadores solo dejan activar el sonido tras un toque del usuario
 document.addEventListener('pointerdown', () => { audio ??= new AudioContext(); }, { once: true });
 // Recuperar contraseña: el enlace del correo vuelve aquí con #type=recovery
@@ -344,10 +353,11 @@ $('#rgo').onclick = async () => {
   location.replace(location.pathname);
 };
 if (/type=recovery/.test(location.hash)) { $('#lg').hidden = true; $('#rec').hidden = false; }
-else sb.auth.getSession().then(({ data }) => { if (data.session) start(); });
+else sb.auth.getSession().then(async ({ data }) => { if (data.session || (OFF.storedUser() && !(await OFF.ping()))) start(); });   // sin internet entra con la sesión guardada
 
 async function start() {
-  USER = (await sb.auth.getSession()).data.session.user;
+  USER = (await sb.auth.getSession()).data.session?.user || OFF.storedUser();
+  OFF.uid = USER.id; OFF.sb = sb;
   ME = await run(sb.from('staff').select('*').eq('user_id', USER.id).maybeSingle());
   if (!ME) { await sb.auth.signOut(); return toast('Esta cuenta no tiene permiso para entrar al panel'); }
   OWNER = ME.role === 'dueno';
@@ -357,6 +367,20 @@ async function start() {
   }
   document.querySelectorAll('.tab').forEach(t => t.hidden = !OWNER && !EMP_TABS.includes(t.dataset.t));
   $('#login').hidden = true; $('#app').hidden = false;
+  // Punto de conexión: gris sin internet, verde con la base de datos conectada; el número son pedidos por enviar
+  let was = OFF.up;
+  const net = () => {
+    const n = OFF.pending(); $('#net').classList.toggle('on', OFF.up); $('#net b').hidden = !n; $('#net b').textContent = n;
+    if (OFF.up && !was) bg(loadOrders);
+    was = OFF.up;
+  };
+  OFF.on(net); net();
+  $('#net').onclick = () => toast(OFF.up ? 'Conectado a la base de datos' + (OFF.pending() ? ` · ${OFF.pending()} por enviar` : '')
+    : 'Sin conexión. Puedes seguir tomando pedidos; se enviarán solos al volver el internet' + (OFF.pending() ? ` (${OFF.pending()} en espera)` : ''));
+  OFF.sent = n => { toast(`Conexión restablecida · ${n} envío${n > 1 ? 's' : ''} al sistema`); bg(loadOrders); };
+  OFF.failed = m => toast('No se pudo aplicar un cambio de estado: ' + m);
+  bg(tkData); setInterval(() => bg(tkData), 5 * 60 * 1000);
+  bg(() => OFF.flush()); bg(() => sb.rpc('ping_device')); setInterval(() => bg(() => sb.rpc('ping_device')), 5 * 60 * 1000);
   cfg = await loadSettings(); rate = Number(cfg.tasa_bs) || 1; applyTheme(cfg, 'pan'); updateHeader();
   if (OWNER) $('#rt').onclick = () => { sview = 'pagos'; showTab('settings'); };
   $('#lbi').onclick = () => $('#lbw').classList.toggle('z');
@@ -368,7 +392,7 @@ async function start() {
   if (!channel) channel = sb.channel('orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, p => {
     if (p.eventType === 'INSERT') {
       if (OWNER && p.new.created_by !== USER.id) { beep(); toast('¡Nuevo pedido!'); }
-      if (OWNER && p.new.status === 'preparando' && printCfg().autoComanda) printTicket(p.new, 'comanda');
+      if (OWNER && p.new.status === 'preparando' && printCfg().autoComanda && !OFF.wasPrinted(p.new.client_key)) printTicket(p.new, 'comanda');
     }
     bg(loadOrders);
   }).subscribe();
@@ -412,7 +436,7 @@ async function loadOrders() {
   let q = sb.from('orders').select('*').gte('created_at', since).neq('status', 'cancelado').order('created_at');
   if (!OWNER) q = q.eq('created_by', USER.id);
   const prev = new Map(orders.map(o => [o.id, o.status]));
-  orders = await run(q);
+  orders = OFF.merge(await run(q));
   if (!OWNER) orders.filter(o => o.status === 'listo' && prev.has(o.id) && prev.get(o.id) !== 'listo').forEach(readyAlert);
   renderOrders();
 }
@@ -440,7 +464,7 @@ function renderMine() {
 function cardMine(o) {
   return `<article class="ord" style="--st:${STC[o.status]}">
     <div class="oh"><div><span class="num">#${o.number}</span><b>${where(o)}</b></div><div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</div></div>
-    <div class="tags"><span class="tg ${o.status === 'listo' ? 'ok' : ''}">${MYTXT[o.status]}</span></div>
+    <div class="tags"><span class="tg ${o.status === 'listo' ? 'ok' : ''}">${o.local ? (o.err ? '⚠ No se envió: ' + esc(o.err) : '⏳ Sin enviar · se enviará al volver el internet') : MYTXT[o.status]}</span></div>
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
     ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}</article>`;
 }
@@ -468,8 +492,8 @@ function renderOrders() {
 
 function card(o) {
   const m = methods.find(x => x.id === o.payment_method_id);
-  const next = nextOf(o), text = msgOf(o), prepaid = m && (m.requires_receipt || m.requires_reference);
-  const link = cfg.catalogo_url && o.status !== 'entregado' ? ' Sigue tu pedido: ' + new URL('?pedido=' + o.id, cfg.catalogo_url).href : '';
+  const next = o.local ? null : nextOf(o), text = msgOf(o), prepaid = m && (m.requires_receipt || m.requires_reference);
+  const link = cfg.catalogo_url && o.status !== 'entregado' && !o.local ? ' Sigue tu pedido: ' + new URL('?pedido=' + o.id, cfg.catalogo_url).href : '';
   const wa = text && o.phone !== '-' ? 'https://wa.me/' + o.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text + link) : '';
   const mins = Math.max(0, Math.round((Date.now() - new Date(o.created_at)) / 60000));
   const cur = o.pay_currency || m?.currency || 'USD';
@@ -477,7 +501,7 @@ function card(o) {
   return `<article class="ord" style="--st:${STC[o.status]}">
     <div class="oh"><div><span class="num">#${o.number}</span><b>${esc(o.customer_name)}</b></div>
       <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : mins < 1440 ? `hace ${Math.floor(mins / 60)} h` : `hace ${Math.floor(mins / 1440)} d`}</small></div></div>
-    <div class="tags"><span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : o.delivery_type === 'mesa' ? '🍽 Mesa ' + esc(o.table_number) : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span>
+    <div class="tags">${o.local ? `<span class="tg warn">${o.err ? '⚠ No se envió: ' + esc(o.err) : '⏳ Sin enviar · se enviará al volver el internet'}</span>` : ''}<span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : o.delivery_type === 'mesa' ? '🍽 Mesa ' + esc(o.table_number) : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span>
       <span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : o.on_credit ? '💳 A crédito' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
     ${o.delivery_type === 'delivery' ? `<div class="ln">📍 ${esc(o.address)}</div>` : ''}
     ${o.phone !== '-' ? `<div class="ln"><a href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a></div>` : ''}
@@ -488,7 +512,7 @@ function card(o) {
     <div class="ln">A pagar con ${esc(m?.name)}: <b>${o.pay_amount != null ? money(o.pay_amount, cur) : payAmt(o.total_usd, cur, cfg)}</b>${o.payment_ref ? ` · Ref. ${esc(o.payment_ref)}` : ''}</div>
     <div class="acts">
       ${next ? `<button class="btn main" data-id="${o.id}" data-st="${next[0]}">${next[1]}</button>` : ''}
-      ${OWNER && !o.paid && !o.on_credit ? `<button class="btn ghost" data-cr="${o.id}">💳 Dar a crédito</button>` : ''}
+      ${OWNER && !o.local && !o.paid && !o.on_credit ? `<button class="btn ghost" data-cr="${o.id}">💳 Dar a crédito</button>` : ''}
       ${o.receipt_path ? `<button class="btn ghost" data-rc="${esc(o.receipt_path)}">🧾 Ver comprobante de pago</button>` : ''}
       ${wa ? `<a class="btn wa" href="${wa}" target="_blank" rel="noopener">Avisar por WhatsApp</a>` : ''}
       <div class="acts2"><button class="btn ghost" data-pc="${o.id}" ${noCom ? 'disabled' : ''}>🖨 Comanda</button>
@@ -500,6 +524,11 @@ function card(o) {
 }
 
 async function setStatus(id, status) {
+  if (OFF.isLocal(id)) {                                     // pedido tomado sin internet que aún no se envió
+    if (status !== 'cancelado') return toast('Este pedido aún no se ha enviado. Espera a que vuelva el internet.');
+    if (!confirm('¿Cancelar este pedido? Aún no se había enviado.')) return;
+    OFF.drop(id); await loadOrders(); return toast('Pedido cancelado');
+  }
   if (status === 'cancelado' && !confirm('¿Cancelar este pedido?')) return;
   const o = orders.find(x => x.id === id), now = new Date().toISOString();
   const patch = status === 'pay' ? { paid: true, paid_at: now } : { status };
@@ -1015,7 +1044,7 @@ async function loadPromos() {
 let sview = '', hoursData = [];
 const SG = [['negocio', '🏪', 'Negocio', 'Nombre, WhatsApp y enlace'], ['apariencia', '🎨', 'Apariencia', 'Temas y colores'],
   ['pagos', '💱', 'Tasas y pagos', 'Tasa en Bs y métodos de pago'], ['zonas', '🛵', 'Zonas de delivery', 'Precio por zona'], ['horario', '🕒', 'Horario', 'Días y horas de atención'],
-  ['impresora', '🖨', 'Impresora', 'Comandas y recibos'], ['equipo', '👥', 'Equipo', 'Dueños y empleados'], ['cuenta', '🔐', 'Cuenta', 'Contraseña y sesión']];
+  ['impresora', '🖨', 'Impresora', 'Comandas y recibos'], ['equipo', '👥', 'Equipo', 'Dueños y empleados'], ['dispositivos', '📱', 'Dispositivos', 'Quién hizo qué'], ['cuenta', '🔐', 'Cuenta', 'Contraseña y sesión']];
 const EMP_SG = ['cuenta'];
 
 function updateHeader() {
@@ -1066,7 +1095,7 @@ async function loadSettingsTab() {
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sview = b.dataset.sg; window.scrollTo(0, 0); loadSettingsTab(); });
   $('#sback').hidden = items.length === 1;
   $('#sback').onclick = () => { sview = ''; loadSettingsTab(); };
-  if (sview) ({ negocio: gNegocio, zonas: gZonas, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, equipo: gEquipo, cuenta: gCuenta })[sview]();
+  if (sview) ({ negocio: gNegocio, zonas: gZonas, apariencia: gApariencia, pagos: gPagos, impresora: gImpresora, horario: gHorario, equipo: gEquipo, dispositivos: gDispositivos, cuenta: gCuenta })[sview]();
 }
 
 function gNegocio() {
@@ -1127,6 +1156,24 @@ async function gZonas() {
     await run(sb.from('delivery_zones').delete().eq('id', +b.dataset.zdel)); gZonas();
   });
   $('#zfee').onclick = async () => { await run(sb.from('settings').upsert([{ key: 'delivery_fee', value: String(Math.max(0, +$('#sf').value || 0)) }])); toast('Guardado'); loadSettingsTab(); };
+}
+
+async function gDispositivos() {
+  const [devs, log] = await Promise.all([run(sb.rpc('device_summary')), run(sb.from('device_log').select('*').order('id', { ascending: false }).limit(80))]);
+  const when = d => new Date(d).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' });
+  const TB = { orders: 'pedido', products: 'producto', categories: 'categoría', product_options: 'opción', ingredients: 'ingrediente', recipes: 'receta', settings: 'ajuste',
+    payment_methods: 'forma de pago', delivery_zones: 'zona', business_hours: 'horario', promos: 'promo', staff: 'usuario', credit_customers: 'cliente de crédito', credits: 'crédito', cash_closings: 'cierre de caja' };
+  const AC = { INSERT: 'Creó', UPDATE: 'Editó', DELETE: 'Borró' };
+  const what = l => { const d = l.detail || {}; return l.action === 'UPDATE' ? Object.keys(d).join(', ') : d.name || d.title || d.customer_name || (d.number ? '#' + d.number : d.key || ''); };
+  const who = (id, label) => esc(label || (id === 'sql-editor' ? 'SQL Editor' : String(id).slice(0, 8)));
+  $('#sg').innerHTML = `<div class="card"><b>Este dispositivo</b>
+      <p class="muted" style="font-size:13px;margin:4px 0 0">Ponle un nombre (Ej: Caja, Cocina) para reconocerlo en el registro.</p>
+      <label>Nombre</label><input id="dvn" maxlength="40" value="${esc(OFF.name())}"><button class="btn" id="dvs" style="margin-top:12px">Guardar nombre</button></div>
+    <div class="card"><b>Dispositivos</b>${devs.map(d => `<div class="cg" style="margin-top:10px"><b>${who(d.device_id, d.label)}</b>${d.user_name ? ' · ' + esc(d.user_name) : ''}<br>
+      <small>Última vez: ${when(d.last_seen)} · ${d.moves_24h} movimientos en 24 h${+d.deletes_24h ? ` · <b style="color:#c0221b">⚠ ${d.deletes_24h} borrados</b>` : ''}</small></div>`).join('') || '<p class="muted">Aún no hay dispositivos registrados.</p>'}</div>
+    <div class="card"><b>Últimos movimientos</b>${log.map(l => `<div class="ln" style="margin-top:8px">${when(l.at)} · <b>${who(l.device_id, l.device_label)}</b>${l.user_name ? ' · ' + esc(l.user_name) : ''}<br>
+      ${AC[l.action]} ${TB[l.table_name] || l.table_name} <small>${esc(String(what(l)).slice(0, 80))}</small></div>`).join('') || '<p class="muted">Sin movimientos.</p>'}</div>`;
+  $('#dvs').onclick = () => { OFF.setName($('#dvn').value); toast('Nombre guardado'); };
 }
 
 function gApariencia() {
@@ -1735,12 +1782,17 @@ const tkClose = () => $('#tkSheet').classList.remove('open');
 const tkOpen = () => $('#tkSheet').classList.add('open');
 $('#tkSheet').onclick = e => { if (e.target.id === 'tkSheet' || e.target.dataset.close !== undefined) tkClose(); };
 
-async function loadTake() {
+// Datos del menú para tomar pedidos. Se piden al abrir el panel para que queden guardados y se pueda tomar pedidos sin internet
+async function tkData() {
   const [cats, prods, opts, [st], zones] = await Promise.all([
     run(sb.from('categories').select('*').order('position')), run(sb.from('products').select('*').order('name')),
     run(sb.from('product_options').select('*')), run(sb.rpc('store_state')),
     run(sb.from('delivery_zones').select('*').eq('active', true).order('position').order('id'))]);
   Object.assign(tk, { cats, prods, opts, zones, dow: st.dow });
+}
+
+async function loadTake() {
+  await tkData(); const { cats, prods } = tk;
   $('#take').innerHTML = `<input id="tq" type="search" placeholder="Buscar plato" value="${esc(tk.q)}">
     <div class="ctiles">${[{ id: 0, name: 'Todo' }, ...cats].map(c => { const im = prods.find(p => p.category_id === c.id && p.image_url)?.image_url;
       return `<button class="ctile ${tk.cat === c.id ? 'on' : ''}" data-tc="${c.id}"><span class="ci">${im ? `<img src="${esc(im.replace(/\.jpg$/, '-t.jpg'))}" alt="" onerror="this.onerror=null;this.src='${esc(im)}'">` : '🍽'}</span><span class="cn">${esc(c.name)}</span></button>`; }).join('')}</div>
@@ -1820,18 +1872,31 @@ function tkOrder() {
     if (!$('#tpm').value) return toast('No hay formas de pago activas');
     $('#tsend').disabled = true;
     try {
-      await run(sb.rpc('create_order', {
+      const args = {
         p_name: type() === 'mesa' ? 'Mesa ' + mesa : name, p_phone: num ? '+' + code + num : '-', p_type: type(),
         p_address: type() === 'delivery' ? addr : null, p_notes: $('#tnt').value.trim() || null, p_method: +$('#tpm').value,
         p_ref: null, p_receipt: null, p_table: type() === 'mesa' ? mesa : null, p_zone: type() === 'delivery' && tk.zones.length ? +$('#tzn').value : null,
         p_items: tk.cart.map(l => ({ product_id: l.p.id, qty: l.qty, options: l.options, note: l.note || null }))
-      }));
-      tk.cart = []; tkClose(); toast('Pedido enviado a cocina'); bg(loadOrders); loadTake();
+      };
+      const id = await run(sb.rpc('create_order', args));
+      if (OFF.isLocal(id)) {                                     // sin internet: queda guardado en este dispositivo y se envía solo
+        const zone = tk.zones.find(z => z.id === args.p_zone), pm = methods.find(x => x.id === args.p_method);
+        const fee = type() !== 'delivery' ? 0 : tk.zones.length ? Number(zone?.fee_usd) || 0 : Number(cfg.delivery_fee) || 0, total = tkTotal() + fee;
+        const snap = { number: OFF.nextNum(), status: OWNER ? 'preparando' : 'nuevo', created_at: new Date().toISOString(), created_by: USER.id,
+          customer_name: args.p_name, phone: args.p_phone, delivery_type: args.p_type, address: args.p_address, notes: args.p_notes, table_number: args.p_table,
+          delivery_zone: zone?.name || null, delivery_fee: fee, total_usd: total, payment_method_id: args.p_method, pay_currency: pm?.currency, rate_bs: rate,
+          pay_amount: Math.round(total * rateOf(pm?.currency, cfg) * 100) / 100, payment_ref: null, receipt_path: null, paid: false, on_credit: false,
+          items: tk.cart.map(l => ({ product_id: l.p.id, name: l.p.name, qty: l.qty, options: l.options.map(oid => tk.opts.find(o => o.id === oid).name), unit_usd: l.unit, note: l.note || null })) };
+        OFF.setOrder(id, snap);
+        if (OWNER && printCfg().autoComanda) { OFF.markPrinted(id); printTicket(snap, 'comanda'); }
+      }
+      const loc = OFF.isLocal(id);
+      tk.cart = []; tkClose(); toast(loc ? 'Sin conexión: pedido guardado, se enviará solo al volver el internet' : 'Pedido enviado a cocina'); bg(loadOrders); bg(loadTake);
     } catch { $('#tsend').disabled = false; }
   };
   sync(); tkOpen();
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('../sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js');
 </script>
 </body>
 </html>
