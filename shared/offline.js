@@ -80,7 +80,7 @@
   const fail = msg => new Response(JSON.stringify({ code: 'OFFLINE', message: msg }), { status: 503, headers: { 'content-type': 'application/json' } });
   const NOACT = 'Sin conexión: esta acción necesita internet. No se guardó nada.';
   const cacheable = (m, p) => m === 'GET' && (/^(staff|settings|payment_methods|categories|products|product_options|delivery_zones|business_hours)\?/.test(p)
-    || (p.startsWith('orders?select=*&created_at=gte.') && p.includes('status=neq.cancelado'))) || (m === 'POST' && p === 'rpc/store_state');
+    || (p.startsWith('orders?select=*&created_at=gte.') && p.includes('status=neq.cancelado'))) || (m === 'POST' && (p === 'rpc/store_state' || p === 'rpc/product_capacity'));
   const keyOf = u => new Request(u.replace(/\d{4}-\d\d-\d\dT[\w.%]+/g, 'T'));
   const PATCH_OK = ['status', 'paid', 'paid_at'];
 
