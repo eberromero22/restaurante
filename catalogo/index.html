@@ -210,12 +210,14 @@ const price = n => usd(n) + '<small>' + bs(n, rate) + '</small>';
 const t12 = t => { const [h, m] = t.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
 // Cada foto se guarda en dos tamaños: la grande (zoom) y una miniatura que termina en -t.jpg
 const thumb = u => u.replace(/\.jpg$/, '-t.jpg');
-const tagOf = p => !p.available || p.stock === 0 ? 'Agotado'
+let cap = {};   // unidades que alcanzan con el inventario, por plato (solo los platos con receta)
+const maxOf = (p, line) => Math.max(0, Math.min(50, p.stock ?? 1e9, cap[p.id] ?? 1e9) - cart.filter(l => l.p.id === p.id && l !== line).reduce((s, l) => s + l.qty, 0));
+const tagOf = p => !p.available || p.stock === 0 || cap[p.id] === 0 ? 'Agotado'
   : p.days && !p.days.includes(st.dow) ? 'Solo ' + p.days.map(d => DAYS[d]).join(', ') : '';
 const isOff = p => !!tagOf(p) || !st.is_open;
 
 async function loadMenu() {
-  [cats, prods, opts, methods, promos, hours, [st], popIds, zones] = await Promise.all([
+  [cats, prods, opts, methods, promos, hours, [st], popIds, zones, cap] = await Promise.all([
     run(sb.from('categories').select('*').order('position')),
     run(sb.from('products').select('*').order('name')),
     run(sb.from('product_options').select('*')),
@@ -224,7 +226,8 @@ async function loadMenu() {
     run(sb.from('business_hours').select('*')),
     run(sb.rpc('store_state')),
     sb.rpc('popular_products').then(r => (r.data || []).map(x => x.product_id)),
-    run(sb.from('delivery_zones').select('*').eq('active', true).order('position').order('id'))
+    run(sb.from('delivery_zones').select('*').eq('active', true).order('position').order('id')),
+    sb.rpc('product_capacity').then(r => Object.fromEntries((r.data || []).map(c => [c.product_id, c.cap])))
   ]);
   const h = hours.find(x => x.day === st.dow);
   closedMsg = st.is_open ? '' : !h || !h.enabled ? 'Hoy no abrimos'
@@ -315,8 +318,9 @@ function openProduct(id) {
   $('#himg')?.addEventListener('click', () => zoom(p.image_url));
   panel.querySelector('[data-close]').onclick = () => closeSheet('#optSheet');
   $('#m').onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
-  $('#pl').onclick = () => { qty = Math.min(50, qty + 1); refresh(); };
+  $('#pl').onclick = () => { if (qty >= maxOf(p)) toast(`Solo quedan ${maxOf(p)} de ${p.name}`); qty = Math.max(1, Math.min(maxOf(p), qty + 1)); refresh(); };
   $('#add').onclick = () => {
+    if (qty > maxOf(p)) return toast(maxOf(p) ? `Solo quedan ${maxOf(p)} de ${p.name}` : `${p.name} ya no está disponible`);
     cart.push({ p, qty, options: picked(), note: $('#note').value.trim(), unit: unit() });
     closeSheet('#optSheet'); renderCartBar(); toast('Agregado a tu pedido');
   };
@@ -345,7 +349,7 @@ function renderCartItems() {
   }).join('') + (fee() ? `<div class="trow"><span>Delivery${zoneSel() ? ' · ' + esc(zoneSel().name) : ''}</span><span>${usd(fee())}</span></div>` : '')
     + `<div class="sum"><span>Total</span><span>${usd(grand())} · ${bs(grand(), rate)}</span></div>`;
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.d]; if (--l.qty < 1) cart.splice(+b.dataset.d, 1); renderCartItems(); renderCartBar(); });
-  document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { cart[+b.dataset.i].qty = Math.min(50, cart[+b.dataset.i].qty + 1); renderCartItems(); renderCartBar(); });
+  document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const l = cart[+b.dataset.i]; if (l.qty >= maxOf(l.p, l)) return toast(`Solo quedan ${l.qty} de ${l.p.name}`); l.qty++; renderCartItems(); renderCartBar(); });
   $('#send').textContent = `Realizar pedido · ${usd(grand())}`;
   syncPay();
 }
