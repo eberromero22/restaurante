@@ -135,6 +135,7 @@
   /* Tablet y PC: menú lateral y más columnas */
   @media (min-width: 900px) {
     body { padding: 76px 0 24px 224px; }
+    body:has(#login:not([hidden])) { padding: 0; }   /* el login va centrado, sin el espacio del menú lateral */
     .top { position: fixed; left: 0; right: 0; top: 0; padding-left: 24px; }
     .tabs { top: 69px; right: auto; width: 224px; flex-direction: column; gap: 4px; padding: 16px 12px; box-shadow: 2px 0 12px rgba(0, 0, 0, .18); }
     .tab { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 6px 10px; border-radius: 14px; font-size: 15px; }
