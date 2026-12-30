@@ -308,11 +308,11 @@
 <script>
 let cfg = {}, rate = 1, audio, methods = [], channel, USER, ME, OWNER = false, COOK = false, STAFF = {};
 const EMP_TABS = ['orders', 'take', 'caja', 'settings'], COOK_TABS = ['orders', 'settings'];
-const COLS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino'], ['entregado', 'Entregados']];
+const COLS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino'], ['entregado', 'Entregados'], ['mesas', 'Mesas']];
 const STC = { nuevo: '#ef4444', preparando: '#f59e0b', listo: '#22c55e', en_camino: '#3b82f6', entregado: '#9ca3af' };
 const nextOf = o => {
   const m = methods.find(x => x.id === o.payment_method_id);
-  if (o.status === 'nuevo' && m && (m.requires_receipt || m.requires_reference) && !o.paid && !o.on_credit) return ['pay', 'Confirmar pago'];
+  if (o.status === 'nuevo' && m && (m.requires_receipt || m.requires_reference) && !o.paid && !o.on_credit && !o.on_tab) return ['pay', 'Confirmar pago'];
   return ({
     nuevo: ['preparando', 'Aceptar'], preparando: ['listo', 'Listo'],
     listo: o.delivery_type === 'delivery' ? ['en_camino', 'En camino'] : ['entregado', 'Entregado'],
@@ -458,7 +458,7 @@ async function loadOrders() {
 }
 
 // Empleado: solo ve el estado de SUS pedidos (no cobra, no imprime) y le avisan cuando la cocina marca "Listo"
-const MY = [['cocina', 'En cocina'], ['listo', 'Listos'], ['entregado', 'Entregados']];
+const MY = [['cocina', 'En cocina'], ['listo', 'Listos'], ['entregado', 'Entregados'], ['mesas', 'Mesas']];
 const MYTXT = { nuevo: '🕐 Enviado a cocina', preparando: '👨‍🍳 Preparando', listo: '✅ ¡LISTO! Llévalo a la mesa', en_camino: '🛵 En camino', entregado: 'Entregado' };
 const myStage = o => o.status === 'nuevo' || o.status === 'preparando' ? 'cocina' : o.status === 'en_camino' ? 'listo' : o.status;
 // Nombre de un empleado o de cocina (vacío si es el dueño u otra persona)
@@ -471,17 +471,21 @@ function readyAlert(o) {
   try { if (Notification.permission === 'granted') new Notification('Pedido listo', { body: `#${o.number} · ${where(o)}` }); } catch { }
 }
 function renderMine() {
-  const n = s => orders.filter(o => myStage(o) === s).length;
+  const n = s => s === 'mesas' ? tabGroups().length : orders.filter(o => myStage(o) === s).length;
   $('#stchips').innerHTML = MY.map(([s, l]) => `<button class="schip ${view === s ? 'on' : ''}" data-v="${s}">${l}<b class="${s === 'listo' && n(s) ? 'hot' : ''}">${n(s)}</b></button>`).join('');
   const groups = {};
   orders.filter(o => myStage(o) === view).forEach(o => (groups[dayKey(o.created_at)] ??= []).push(o));
-  $('#olist').innerHTML = Object.keys(groups).sort().reverse().map(k => `<h3 class="dh"><span>${dayLabel(k)}</span><small>${groups[k].length} pedido${groups[k].length > 1 ? 's' : ''}</small></h3>${groups[k].reverse().map(cardMine).join('')}`).join('')
+  $('#olist').innerHTML = view === 'mesas' ? tablesHtml() : Object.keys(groups).sort().reverse().map(k => `<h3 class="dh"><span>${dayLabel(k)}</span><small>${groups[k].length} pedido${groups[k].length > 1 ? 's' : ''}</small></h3>${groups[k].reverse().map(cardMine).join('')}`).join('')
     || `<p class="empty">No hay pedidos en "${MY.find(c => c[0] === view)[1]}"</p>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; renderMine(); });
+  document.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => tabSheet(b.dataset.mc));
   document.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => {
-    if (!confirm('¿Confirmas que recibiste el pago de este pedido?')) return;
+    const o = orders.find(x => x.id === b.dataset.cp), m = methods.find(x => x.id === o.payment_method_id);
+    let ref = null;
+    if (m?.requires_reference && !o.payment_ref) { ref = (prompt('Número de referencia del pago:') || '').trim(); if (!ref) return toast('Sin referencia no se puede confirmar el pago'); }
+    else if (!confirm('¿Confirmas que recibiste el pago de este pedido?')) return;
     b.disabled = true;
-    try { await run(sb.rpc('confirm_payment', { p_id: b.dataset.cp })); toast('Pago confirmado'); } catch { }
+    try { await run(sb.rpc('confirm_payment', { p_id: b.dataset.cp, p_ref: ref })); toast('Pago confirmado'); } catch { }
     await loadOrders();
   });
 }
@@ -491,8 +495,8 @@ function cardMine(o) {
     <div class="tags"><span class="tg ${o.status === 'listo' ? 'ok' : ''}">${o.local ? (o.err ? '⚠ No se envió: ' + esc(o.err) : '⏳ Sin enviar · se enviará al volver el internet') : MYTXT[o.status]}</span></div>
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
     ${o.notes ? `<div class="note">📝 ${esc(o.notes)}</div>` : ''}
-    ${o.local || o.on_credit ? '' : `<div class="tags"><span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : '⏳ Pago por confirmar'}</span></div>
-      ${o.paid ? '' : `<div class="acts"><button class="btn main" data-cp="${o.id}">Confirmar pago · ${usd(o.total_usd)}</button></div>`}`}</article>`;
+    ${o.local || o.on_credit ? '' : `<div class="tags"><span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' : o.on_tab ? '🧾 En la cuenta de la mesa' : '⏳ Pago por confirmar'}</span></div>
+      ${o.paid || o.on_tab ? '' : `<div class="acts"><button class="btn main" data-cp="${o.id}">Confirmar pago · ${usd(o.total_usd)}</button></div>`}`}</article>`;
 }
 
 // Cocina: acepta pedidos con el pago ya verificado y los marca listos (no ve precios ni datos de pago)
@@ -519,20 +523,57 @@ function cardCook(o) {
     ${to ? `<div class="acts"><button class="btn main" data-id="${o.id}" data-k="${to[0]}">${to[1]}</button></div>` : ''}</article>`;
 }
 
+// Cuentas de mesa: pedidos de mesa sin cobrar, agrupados por mesa (se cobran todos juntos al final)
+function tabGroups() {
+  const g = {};
+  orders.filter(o => o.on_tab && !o.paid && !o.on_credit && !o.local && o.status !== 'cancelado').forEach(o => (g[o.table_number] ??= []).push(o));
+  return Object.values(g);
+}
+function tablesHtml() {
+  return tabGroups().map(os => `<article class="ord" style="--st:#3b82f6">
+    <div class="oh"><div><b>Mesa ${esc(os[0].table_number)}</b></div><div class="ot">${usd(os.reduce((s, o) => s + Number(o.total_usd), 0))}</div></div>
+    <div class="tags"><span class="tg">${os.length} pedido${os.length > 1 ? 's' : ''}</span>${OWNER && who(os[0].created_by) ? `<span class="tg">👤 ${who(os[0].created_by)}</span>` : ''}</div>
+    <ul class="its">${os.flatMap(o => o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}<small>Pedido #${o.number}</small></div></li>`)).join('')}</ul>
+    <div class="acts"><button class="btn main" data-mc="${esc(os[0].table_number)}">Cobrar mesa</button></div></article>`).join('') || '<p class="empty">No hay mesas por cobrar</p>';
+}
+function tabSheet(mesa) {
+  const os = tabGroups().find(g => g[0].table_number === mesa); if (!os) return;
+  const total = os.reduce((s, o) => s + Number(o.total_usd), 0), act = methods.filter(m => m.active);
+  $('#tkPanel').onchange = null;
+  $('#tkPanel').innerHTML = `<button class="x2" data-close>×</button><h2>Cobrar Mesa ${esc(mesa)}</h2>
+    <p style="color:var(--ink-muted)">${os.length} pedido${os.length > 1 ? 's' : ''} · <b>${usd(total)}</b></p>
+    <label>Forma de pago</label><select id="mcm">${act.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select>
+    <div class="ln" id="mca" style="margin:10px 0"></div>
+    <div id="mcr"><label>Número de referencia</label><input id="mcf" inputmode="numeric" autocomplete="off"></div>
+    <div class="tkft"><button class="btn" id="mcgo">Confirmar pago y cerrar la mesa</button></div>`;
+  const cur = () => act.find(m => m.id === +$('#mcm').value);
+  const sync = () => { $('#mca').innerHTML = `A cobrar: <b>${payAmt(total, cur().currency, cfg)}</b>`; $('#mcr').hidden = !cur().requires_reference; };
+  $('#mcm').onchange = sync; sync();
+  $('#mcgo').onclick = async () => {
+    const ref = $('#mcf').value.trim();
+    if (cur().requires_reference && !ref) return toast('Escribe el número de referencia');
+    $('#mcgo').disabled = true;
+    try { await run(sb.rpc('settle_table', { p_ids: os.map(o => o.id), p_method: cur().id, p_ref: ref || null })); tkClose(); toast('Mesa cobrada'); } catch { $('#mcgo').disabled = false; }
+    loadOrders();
+  };
+  tkOpen();
+}
+
 function renderOrders() {
   if (COOK) return renderCook();
   if (!OWNER) return renderMine();
-  const count = s => orders.filter(o => o.status === s).length;
+  const count = s => s === 'mesas' ? tabGroups().length : orders.filter(o => o.status === s).length;
   $('#stchips').innerHTML = COLS.map(([s, label]) =>
     `<button class="schip ${view === s ? 'on' : ''}" data-v="${s}">${label}<b class="${s === 'nuevo' && count(s) ? 'hot' : ''}">${count(s)}</b></button>`).join('');
   const groups = {};
   orders.filter(o => o.status === view).forEach(o => (groups[dayKey(o.created_at)] ??= []).push(o));
-  const html = Object.keys(groups).sort().reverse().map(k => {
+  const html = view === 'mesas' ? tablesHtml() : Object.keys(groups).sort().reverse().map(k => {
     const g = view === 'entregado' ? groups[k].reverse() : groups[k];
     return `<h3 class="dh"><span>${dayLabel(k)}</span><small>${g.length} pedido${g.length > 1 ? 's' : ''}</small></h3>${g.map(card).join('')}`;
   }).join('');
   $('#olist').innerHTML = html || `<p class="empty">No hay pedidos en "${COLS.find(c => c[0] === view)[1]}"</p>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; renderOrders(); });
+  document.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => tabSheet(b.dataset.mc));
   document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.st));
   document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pc), 'comanda'));
   document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => printTicket(orders.find(o => o.id === b.dataset.pr), 'recibo'));
@@ -553,7 +594,7 @@ function card(o) {
     <div class="oh"><div><span class="num">#${o.number}</span><b>${esc(o.customer_name)}</b></div>
       <div class="ot">${new Date(o.created_at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}<small>${mins < 60 ? `hace ${mins} min` : mins < 1440 ? `hace ${Math.floor(mins / 60)} h` : `hace ${Math.floor(mins / 1440)} d`}</small></div></div>
     <div class="tags">${o.local ? `<span class="tg warn">${o.err ? '⚠ No se envió: ' + esc(o.err) : '⏳ Sin enviar · se enviará al volver el internet'}</span>` : ''}<span class="tg ${o.delivery_type}">${o.delivery_type === 'delivery' ? '🛵 Delivery' : o.delivery_type === 'mesa' ? '🍽 Mesa ' + esc(o.table_number) : '🏪 Retiro'}</span><span class="tg">${esc(m?.name)}</span>
-      ${who(o.created_by) ? `<span class="tg">👤 ${who(o.created_by)}</span>` : ''}<span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' + (who(o.paid_by) ? ' por ' + who(o.paid_by) : '') : o.on_credit ? '💳 A crédito' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
+      ${who(o.created_by) ? `<span class="tg">👤 ${who(o.created_by)}</span>` : ''}<span class="tg ${o.paid ? 'ok' : 'warn'}">${o.paid ? '✔ Pago confirmado' + (who(o.paid_by) ? ' por ' + who(o.paid_by) : '') : o.on_credit ? '💳 A crédito' : o.on_tab ? '🧾 En la cuenta de la mesa' : prepaid ? '⏳ Pago por confirmar' : 'Cobro al entregar'}</span></div>
     ${o.delivery_type === 'delivery' ? `<div class="ln">📍 ${esc(o.address)}</div>` : ''}
     ${o.phone !== '-' ? `<div class="ln"><a href="tel:${esc(o.phone)}">📞 ${esc(o.phone)}</a></div>` : ''}
     <ul class="its">${o.items.map(i => `<li><b>${i.qty}×</b><div>${esc(i.name)}${i.options.length ? `<small>${esc(i.options.join(', '))}</small>` : ''}${i.note ? `<em>${esc(i.note)}</em>` : ''}</div></li>`).join('')}</ul>
@@ -583,7 +624,7 @@ async function setStatus(id, status) {
   if (status === 'cancelado' && !confirm('¿Cancelar este pedido?')) return;
   const o = orders.find(x => x.id === id), now = new Date().toISOString();
   const patch = status === 'pay' ? { paid: true, paid_at: now } : { status };
-  const cobra = status === 'pay' || (status === 'entregado' && !o.paid && !o.on_credit);
+  const cobra = status === 'pay' || (status === 'entregado' && !o.paid && !o.on_credit && !o.on_tab);   // la mesa paga al final, en "Mesas"
   if (cobra) Object.assign(patch, { paid: true, paid_at: now });
   await run(sb.from('orders').update(patch).eq('id', id));
   await loadOrders();
@@ -1907,7 +1948,8 @@ function tkOrder() {
     <div id="tcli"><label>Nombre del cliente</label><input id="tcn">
       <label>WhatsApp (opcional): código y número</label><div class="two"><input id="tcc" value="+58" inputmode="tel"><input id="tph" type="tel" inputmode="tel" placeholder="414 1234567"></div></div>
     <div id="tadr"><label>Dirección</label><input id="tad">${tk.zones.length ? `<label>Zona de delivery</label><select id="tzn"><option value="">Elige la zona</option>${tk.zones.map(z => `<option value="${z.id}">${esc(z.name)} — ${usd(z.fee_usd)}</option>`).join('')}</select>` : ''}</div>
-    <label>Forma de pago</label><select id="tpm">${act.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select>
+    <div id="tpw"><label>Forma de pago</label><select id="tpm">${act.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select></div>
+    <p id="tpn" class="hint" hidden>🧾 Se suma a la cuenta de la mesa. La forma de pago se elige al cobrar.</p>
     <label>Notas del pedido</label><input id="tnt" placeholder="Opcional">
     <div class="tkft"><button class="btn" id="tsend"></button></div>`;
   const type = () => $('[name="tt"]:checked').value;
@@ -1915,7 +1957,7 @@ function tkOrder() {
     if (!tk.cart.length) { tkClose(); return tkBar(); }
     const zone = tk.zones.find(z => z.id === +($('#tzn')?.value || 0));
     const fee = type() !== 'delivery' ? 0 : tk.zones.length ? Number(zone?.fee_usd) || 0 : Number(cfg.delivery_fee) || 0, tot = tkTotal() + fee;
-    $('#tmesa').hidden = type() !== 'mesa'; $('#tcli').hidden = type() === 'mesa'; $('#tadr').hidden = type() !== 'delivery';
+    $('#tmesa').hidden = type() !== 'mesa'; $('#tpw').hidden = type() === 'mesa'; $('#tpn').hidden = type() !== 'mesa'; $('#tcli').hidden = type() === 'mesa'; $('#tadr').hidden = type() !== 'delivery';
     $('#tli').innerHTML = tk.cart.map((l, i) => `<div class="ln2"><div class="qty2"><button data-td="${i}">−</button><b>${l.qty}</b><button data-ti="${i}">+</button></div>
       <div class="nm"><b>${esc(l.p.name)}</b><small>${esc([...l.options.map(id => tk.opts.find(o => o.id === id).name), l.note].filter(Boolean).join(' · '))}</small></div><b>${usd(l.unit * l.qty)}</b></div>`).join('')
       + (fee ? `<div class="ln2"><div class="nm"><b>Delivery${zone ? ' · ' + esc(zone.name) : ''}</b></div><b>${usd(fee)}</b></div>` : '')
@@ -1949,7 +1991,7 @@ function tkOrder() {
         const snap = { number: OFF.nextNum(), status: OWNER ? 'preparando' : 'nuevo', created_at: new Date().toISOString(), created_by: USER.id,
           customer_name: args.p_name, phone: args.p_phone, delivery_type: args.p_type, address: args.p_address, notes: args.p_notes, table_number: args.p_table,
           delivery_zone: zone?.name || null, delivery_fee: fee, total_usd: total, payment_method_id: args.p_method, pay_currency: pm?.currency, rate_bs: rate,
-          pay_amount: Math.round(total * rateOf(pm?.currency, cfg) * 100) / 100, payment_ref: null, receipt_path: null, paid: false, on_credit: false,
+          pay_amount: Math.round(total * rateOf(pm?.currency, cfg) * 100) / 100, payment_ref: null, receipt_path: null, paid: false, on_credit: false, on_tab: args.p_type === 'mesa',
           items: tk.cart.map(l => ({ product_id: l.p.id, name: l.p.name, qty: l.qty, options: l.options.map(oid => tk.opts.find(o => o.id === oid).name), unit_usd: l.unit, note: l.note || null })) };
         OFF.setOrder(id, snap);
         if (OWNER && printCfg().autoComanda) { OFF.markPrinted(id); printTicket(snap, 'comanda'); }
