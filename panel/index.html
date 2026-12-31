@@ -482,7 +482,7 @@ function renderMine() {
   document.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => {
     const o = orders.find(x => x.id === b.dataset.cp), m = methods.find(x => x.id === o.payment_method_id);
     let ref = null;
-    if (m?.requires_reference && !o.payment_ref) { ref = (prompt('Número de referencia del pago:') || '').trim(); if (!ref) return toast('Sin referencia no se puede confirmar el pago'); }
+    if (m?.requires_reference && !o.payment_ref) { ref = (prompt('Número de referencia del pago:') || '').trim(); if (!/^\d+$/.test(ref)) return toast('La referencia debe ser solo números'); }
     else if (!confirm('¿Confirmas que recibiste el pago de este pedido?')) return;
     b.disabled = true;
     try { await run(sb.rpc('confirm_payment', { p_id: b.dataset.cp, p_ref: ref })); toast('Pago confirmado'); } catch { }
@@ -544,11 +544,12 @@ function tabSheet(mesa) {
     <p style="color:var(--ink-muted)">${os.length} pedido${os.length > 1 ? 's' : ''} · <b>${usd(total)}</b></p>
     <label>Forma de pago</label><select id="mcm">${act.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.currency)})</option>`).join('')}</select>
     <div class="ln" id="mca" style="margin:10px 0"></div>
-    <div id="mcr"><label>Número de referencia</label><input id="mcf" inputmode="numeric" autocomplete="off"></div>
+    <div id="mcr"><label>Número de referencia</label><input id="mcf" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></div>
     <div class="tkft"><button class="btn" id="mcgo">Confirmar pago y cerrar la mesa</button></div>`;
   const cur = () => act.find(m => m.id === +$('#mcm').value);
   const sync = () => { $('#mca').innerHTML = `A cobrar: <b>${payAmt(total, cur().currency, cfg)}</b>`; $('#mcr').hidden = !cur().requires_reference; };
   $('#mcm').onchange = sync; sync();
+  $('#mcf').oninput = e => e.target.value = e.target.value.replace(/\D/g, '');   // la referencia son solo números
   $('#mcgo').onclick = async () => {
     const ref = $('#mcf').value.trim();
     if (cur().requires_reference && !ref) return toast('Escribe el número de referencia');
