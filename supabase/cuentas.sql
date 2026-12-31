@@ -38,6 +38,7 @@ begin
   if o.status = 'cancelado' then raise exception 'El pedido está cancelado'; end if;
   if o.on_credit then raise exception 'El pedido está a crédito'; end if;
   if o.paid then return; end if;
+  if coalesce(trim(p_ref), '') <> '' and trim(p_ref) !~ '^[0-9]+$' then raise exception 'La referencia debe ser solo números'; end if;
   select requires_reference into req from payment_methods where id = o.payment_method_id;
   if coalesce(req, false) and coalesce(trim(p_ref), '') = '' and coalesce(o.payment_ref, '') = '' then raise exception 'Escribe el número de referencia del pago'; end if;
   update orders set paid = true, paid_at = now(), payment_ref = coalesce(nullif(trim(p_ref), ''), payment_ref) where id = p_id;
@@ -52,6 +53,7 @@ begin
   if not is_staff() or is_kitchen() then raise exception 'Sin permiso'; end if;
   select * into m from payment_methods where id = p_method and active;
   if not found then raise exception 'Forma de pago inválida'; end if;
+  if coalesce(trim(p_ref), '') <> '' and trim(p_ref) !~ '^[0-9]+$' then raise exception 'La referencia debe ser solo números'; end if;
   if m.requires_reference and coalesce(trim(p_ref), '') = '' then raise exception 'Escribe el número de referencia del pago'; end if;
   for o in select * from orders where id = any(p_ids) order by id for update loop
     if not is_owner() and o.created_by is distinct from auth.uid() then raise exception 'Solo puedes cobrar tus pedidos'; end if;
